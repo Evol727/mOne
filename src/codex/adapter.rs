@@ -1,5 +1,5 @@
-//! One authenticated loopback route per approved local Codex turn.
-//! Only mOne holds the upstream credential. Codex receives a fresh token,
+//! One authenticated loopback route per approved local agent turn.
+//! Only mOne holds the upstream credential. The agent receives a fresh token,
 //! and neither URL nor model can be changed by an incoming request.
 mod chat;
 mod messages;
@@ -32,17 +32,37 @@ pub(super) struct Route {
 
 impl Route {
     pub fn start(profile: &Profile) -> Result<(Self, Profile)> {
+        Self::open(profile, None)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn opencode(profile: &Profile, read_only: bool) -> Result<(Self, Profile)> {
+        Self::open(
+            profile,
+            Some(Native {
+                read_only,
+                previous: None,
+            }),
+        )
+    }
+
+    fn open(profile: &Profile, native: Option<Native>) -> Result<(Self, Profile)> {
         let key = profile.credential()?;
         connector::system_curl()?;
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         listener.set_nonblocking(true)?;
         let mut random = [0u8; 32];
-        getrandom::getrandom(&mut random).map_err(|_| "Cannot initialize local Codex route")?;
+        getrandom::getrandom(&mut random).map_err(|_| "Cannot initialize local model route")?;
         let token: String = random.iter().map(|b| format!("{b:02x}")).collect();
         let base = format!("http://{}/v1", listener.local_addr()?);
         let local = Profile::new_with_wire(&profile.model, &base, &token, None, Wire::Responses)?;
         let mut server = Server {
-            token: format!("Bearer {token}"),
+            token: if native.is_some() && profile.wire == Wire::Messages {
+                token
+            } else {
+                format!("Bearer {token}")
+            },
+            native,
             model: profile.model.clone(),
             endpoint: profile.endpoint(),
             wire: profile.wire,
@@ -82,7 +102,11 @@ impl Drop for Route {
     }
 }
 
+mod native;
+use native::Native;
+
 struct Server {
+    native: Option<Native>,
     token: String,
     model: String,
     endpoint: String,
@@ -94,8 +118,8 @@ struct Server {
 
 fn invalid() -> &'static str {
     tr(
-        "Invalid or incomplete model reply. Check the API format and tool support in F8.",
-        "模型回复不完整或格式不匹配，请在 F8 核对接口格式和工具调用支持。",
+        "Invalid or incomplete model reply. Check the API format and tool support in Models & API.",
+        "模型回复不完整或格式不匹配，请在「模型与 API」中核对接口格式和工具调用支持。",
     )
 }
 
@@ -113,7 +137,12 @@ impl Server {
             socket.set_nonblocking(false)?;
             socket.set_read_timeout(Some(Duration::from_millis(750)))?;
             socket.set_write_timeout(Some(Duration::from_secs(2)))?;
-            let Ok(raw) = read_request(&mut socket, &self.token) else {
+            let protocol = if self.native.is_some() {
+                self.wire
+            } else {
+                Wire::Responses
+            };
+            let Ok(raw) = read_request(&mut socket, &self.token, protocol) else {
                 let _ = socket.write_all(
                     b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 );
@@ -145,6 +174,12 @@ impl Server {
 
     fn convert(&mut self, raw: &[u8], stop: &AtomicBool) -> Result<Vec<u8>> {
         let mut input: Value = serde_json::from_slice(raw).map_err(|_| invalid())?;
+        if let Some(route) = &mut self.native {
+            route.prepare(&mut input, &self.model, self.wire)?;
+            let result = self.post(&input, stop)?;
+            native::validate(&result, &input, self.wire)?;
+            return Ok(result);
+        }
         if input["model"] != self.model
             || input["stream"] != true
             || !input["previous_response_id"].is_null()
@@ -239,8 +274,8 @@ impl Server {
                     [b'2', b'0'..=b'9', b'0'..=b'9'] => return Ok(result),
                     b"401" | b"403" => {
                         return Err(tr(
-                            "Provider rejected credentials. Check the key in F8.",
-                            "服务拒绝认证，请在 F8 核对密钥和权限。",
+                            "Provider rejected credentials. Check the key in Models & API.",
+                            "服务拒绝认证，请在「模型与 API」中核对密钥和权限。",
                         )
                         .into());
                     }
@@ -253,8 +288,8 @@ impl Server {
                     }
                     _ => {
                         return Err(tr(
-                            "Provider rejected the request. Check URL, format and model ID in F8.",
-                            "服务未接受请求，请在 F8 核对地址、接口格式和模型 ID。",
+                            "Provider rejected the request. Check the URL, format and model ID in Models & API.",
+                            "服务未接受请求，请在「模型与 API」中核对地址、接口格式和模型 ID。",
                         )
                         .into());
                     }
@@ -282,7 +317,7 @@ impl Server {
 }
 
 // Only accept one authenticated, uncompressed, length-delimited request per connection.
-fn read_request(socket: &mut impl Read, token: &str) -> Result<Vec<u8>> {
+fn read_request(socket: &mut impl Read, token: &str, wire: Wire) -> Result<Vec<u8>> {
     let start_time = Instant::now();
     let mut bytes = Vec::new();
     let (offset, len) = loop {
@@ -298,18 +333,23 @@ fn read_request(socket: &mut impl Read, token: &str) -> Result<Vec<u8>> {
         let mut headers = [httparse::EMPTY_HEADER; 96];
         let mut req = httparse::Request::new(&mut headers);
         if let httparse::Status::Complete(offset) = req.parse(&bytes)? {
-            if req.method != Some("POST") || req.path != Some("/v1/responses") {
+            if req.method != Some("POST")
+                || req.path.and_then(|p| p.strip_prefix("/v1")) != Some(wire.path())
+            {
                 return Err("route".into());
             }
             let mut auth = None;
             let mut size = None;
             for h in req.headers.iter() {
                 match h.name.to_ascii_lowercase().as_str() {
-                    "authorization" if auth.is_none() => auth = Some(h.value),
+                    "x-api-key" if auth.is_none() && wire == Wire::Messages => auth = Some(h.value),
+                    "authorization" if auth.is_none() && wire != Wire::Messages => {
+                        auth = Some(h.value)
+                    }
                     "content-length" if size.is_none() => {
                         size = Some(std::str::from_utf8(h.value)?.parse::<usize>()?)
                     }
-                    "authorization" | "content-length" | "transfer-encoding"
+                    "authorization" | "x-api-key" | "content-length" | "transfer-encoding"
                     | "content-encoding" => return Err("headers".into()),
                     _ => (),
                 }

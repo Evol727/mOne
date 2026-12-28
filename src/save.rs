@@ -316,4 +316,19 @@ impl Save {
             Ok(())
         })
     }
+
+    // Both forks were restored with load(), which also materialized and
+    // verified the starting tree in each Git object's database.
+    #[cfg(windows)]
+    pub(crate) fn changes_since(&self, root: &Path, task: &Task) -> Result<Vec<u8>> {
+        if task.base != self.base {
+            return Err(tr("Different starting point.", "副本起点不同。").into());
+        }
+        if task.native() {
+            let start = crate::native::Tree::load(root, &self.tree)?;
+            return Ok(start.diff(&task.trees()?.1)?.0);
+        }
+        let current = git::snapshot(&task.work(), &task.base)?;
+        git::patch_from_tree(&task.work(), &self.tree, current, None)
+    }
 }

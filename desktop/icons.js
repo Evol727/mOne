@@ -1,5 +1,19 @@
 "use strict";
 const paths={
+ projectGrid:`<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>`,
+ branch:`<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 8v8m0-1c0-6 12 0 12-6"/>`,
+ savePoint:`<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/>`,
+ preview:`<rect x="2.5" y="4" width="19" height="14" rx="2.5"/><path d="M8 21h8m-4-3v3"/>`,
+ panels:`<rect x="2" y="4" width="8" height="16" rx="2"/><rect x="14" y="4" width="8" height="16" rx="2"/>`,
+ project:`<path d="M3 7V5a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v2"/><path d="M3 20V8h16a2 2 0 0 1 2 2l-1 8a2 2 0 0 1-2 2H3Z"/>`,
+ teamManage:'<circle cx="9" cy="7" r="3.5"/><path d="M2.5 20v-2a6.5 5.5 0 0 1 13 0v2M16 4a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 3.5 5V20"/>',
+ refresh:'M20 5v5h-5M4 19v-5h5M4 10a8.2 8.2 0 0 1 15.6-1M20 14a8.2 8.2 0 0 1-15.6 1',
+ team:'<circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="M12 8v3m-7 4v-2q0-2 2-2h10q2 0 2 2v2"/>',
+ book:'<path d="M5 21a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h14v14H5a2 2 0 0 0 0 4h15M18 17v4M8 8h7M8 12h4"/>',
+ race:'<path d="M12 18v-4m0 0C12 9 5 14 5 7m7 7c0-5 7 0 7-7"/><circle class="branch-a" cx="5" cy="5" r="2.4"/><circle class="branch-b" cx="19" cy="5" r="2.4"/><circle cx="12" cy="20" r="2.1"/>',
+ history:'<path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/><path class="hand" d="M12 7v5l3 2"/>',
+ attach:'M20 11 11 20a5.7 5.7 0 0 1-8-8l9-9a4 4 0 0 1 5.7 5.7l-9 9a2.1 2.1 0 0 1-3-3l8-8',
+ file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/>',
  home:`<rect x="2.5" y="4" width="19" height="16" rx="4"/><path class="door" d="m7 9 3.5 3L7 15"/><path class="cursor" d="M13 15h4"/>`,
  folder:`<path d="M3 18V6a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v1"/><path class="flap" d="M2.5 11.5A1.5 1.5 0 0 1 4 10h16a1.5 1.5 0 0 1 1.5 1.8L20 19a2 2 0 0 1-2 1H6a2 2 0 0 1-2-1Z"/>`,
  models:`<path class="top" d="m2 8 10-5 10 5-10 5Z"/><path d="m2 12 10 5 10-5"/><path class="base" d="m2 16 10 5 10-5"/>`,
@@ -24,16 +38,6 @@ const paths={
  terminal:"M4 5l7 7-7 7m8-1h8", copy:`<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5q0-2-2-2H5q-2 0-2 2v9q0 2 2 2h3"/>`,
 };
 function icon(name,size=18) {
- const d=paths[name];
+ const d=paths[name==="teamHub"?"team":name];
  return `<svg class="ico i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d[0]==="<"?d:`<path d="${d}"/>`}</svg>`;
 }
-const ribbon=`<svg aria-hidden="true" class="ribbon" viewBox="0 0 108 76" fill="none">
-<defs>
- <linearGradient id="arc" x1=".08" y1=".1" x2="1" y2=".85"><stop stop-color="#64cdfd"/><stop offset=".56" stop-color="#458dfc"/><stop offset="1" stop-color="#265fe8"/></linearGradient>
- <linearGradient id="turn" x1=".3" x2=".8" y2="1"><stop stop-color="#72dcff"/><stop offset=".6" stop-color="#3981f5"/><stop offset="1" stop-color="#1654dc"/></linearGradient>
-</defs>
-<path d="M9 59V36C9 16 42 16 42 36v23" stroke="url(#arc)" stroke-width="13" stroke-linecap="round"/>
-<path d="M42 59V36C42 16 75 16 75 36v23" stroke="url(#turn)" stroke-width="13" stroke-linecap="round"/>
-<path d="M90 62h12" stroke="#111a2d" stroke-width="6.5" stroke-linecap="round"/>
-<path class="twinkle" d="M89 1Q89 12 100 12Q89 12 89 23Q89 12 78 12Q89 12 89 1" fill="#448aff"/>
-</svg>`;

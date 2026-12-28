@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("mOne")]
-[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
 
 internal sealed class Window : Form
 {
@@ -34,7 +34,10 @@ internal sealed class Window : Form
     {
         Text = "mOne";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        BackColor = Color.White;
+        bool dark = InitialTheme();
+        BackColor = dark ? Color.FromArgb(18, 22, 29) : Color.White;
+        view.DefaultBackgroundColor = BackColor;
+        HandleCreated += delegate { FrameTheme(dark); };
         StartPosition = FormStartPosition.CenterScreen;
         var area = Screen.PrimaryScreen.WorkingArea;
         using (var g = CreateGraphics()) {
@@ -44,7 +47,8 @@ internal sealed class Window : Form
                             Math.Min((int)(810*scale), area.Height));
         }
         view.Dock = DockStyle.Fill;
-        view.AllowExternalDrop = false;
+        // The composer handles dropped files. Navigation stays blocked below.
+        view.AllowExternalDrop = true;
         Controls.Add(view);
         Shown += Start;
         FormClosing += delegate {
@@ -54,24 +58,42 @@ internal sealed class Window : Form
         };
     }
 
-    static string Resource(string name)
+    bool InitialTheme()
     {
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
-        using (var reader = new StreamReader(stream, Encoding.UTF8))
-            return reader.ReadToEnd();
+        try {
+            string dir = Environment.GetEnvironmentVariable("FON_STATE_DIR");
+            if (String.IsNullOrEmpty(dir) || !Path.IsPathRooted(dir))
+                dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "fon");
+            var file = new FileInfo(Path.Combine(dir, "desktop-ui.json"));
+            if (file.Exists && file.Length <= 4096 && (file.Attributes & FileAttributes.ReparsePoint) == 0) {
+                var prefs = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file.FullName));
+                object theme;
+                if (prefs.TryGetValue("theme", out theme) && ("dark".Equals(theme) || "light".Equals(theme)))
+                    return "dark".Equals(theme);
+            }
+            return Object.Equals(0, Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1));
+        } catch { return false; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    void FrameTheme(bool dark)
+    {
+        BackColor = dark ? Color.FromArgb(18, 22, 29) : Color.White;
+        view.DefaultBackgroundColor = BackColor;
+        int value = dark ? 1 : 0;
+        if (DwmSetWindowAttribute(Handle, 20, ref value, 4) != 0)
+            DwmSetWindowAttribute(Handle, 19, ref value, 4);
     }
 
     static string Document()
     {
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
-        using (var data = new MemoryStream()) {
-            stream.CopyTo(data);
-            return Resource("index.html")
-                .Replace("/*STYLE*/", Resource("style.css"))
-                .Replace("/*ICONS*/", Resource("icons.js"))
-                .Replace("/*APP*/", Resource("app.js"))
-                .Replace("__LOGO__", Convert.ToBase64String(data.ToArray()));
-        }
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
+        using (var reader = new StreamReader(stream, Encoding.UTF8))
+            return reader.ReadToEnd();
     }
 
     void Fail(string message)
@@ -132,7 +154,10 @@ internal sealed class Window : Form
                 else loaded = true;
             };
             web.WebMessageReceived += Receive;
-            web.NavigateToString(Document());
+            string html = Document();
+            if (BackColor.GetBrightness() < 0.5f)
+                html = html.Replace("<html lang=", "<html data-dark lang=");
+            web.NavigateToString(html);
         } catch (Exception e) {
             Fail("请检查 mOne 文件是否齐全、是否已安装 Microsoft Edge WebView2。\n" + e.Message);
         }
@@ -149,9 +174,11 @@ internal sealed class Window : Form
         if (!loaded || closing || e.Source != "about:blank" || view.CoreWebView2.Source != "about:blank") return;
         try {
             var text = e.TryGetWebMessageAsString();
-            if (text.Length > 64000 || text.IndexOfAny(new char[]{'\r','\n'}) >= 0) return;
+            if (Encoding.UTF8.GetByteCount(text) > 256 * 1024 || text.IndexOfAny(new char[]{'\r','\n'}) >= 0) return;
             var request = json.Deserialize<Dictionary<string, object>>(text);
-            if (request["cmd"] as string == "browse") {
+            if (request["cmd"] as string == "frameTheme") {
+                FrameTheme(true.Equals(request["dark"]));
+            } else if (request["cmd"] as string == "browse") {
                 using (var folder = new FolderBrowserDialog()) {
                     folder.Description = "mOne · 选择本地项目 / Choose a project";
                     folder.ShowNewFolderButton = true;

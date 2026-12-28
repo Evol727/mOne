@@ -4,6 +4,8 @@ mod adapter;
 mod branch;
 pub(crate) mod bridge;
 pub(crate) mod local;
+#[cfg(windows)]
+pub(crate) mod opencode;
 pub(crate) mod provider;
 pub(crate) mod turn;
 use crate::{Result, Task, directory, tr};

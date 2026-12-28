@@ -423,7 +423,7 @@ impl Desk {
                 "Check the current copy offline. No AI changes will be made.",
                 "离线检查当前副本，不调用 AI，也不会修改项目。",
             ),
-            Agent::ChatGpt(_) | Agent::Custom(..) | Agent::Isolated(_) => tr(
+            _ => tr(
                 "Describe a change, e.g. add a dark mode and check that it works…",
                 "输入需求，例如「给首页加一个深色模式，并检查效果」…",
             ),
@@ -482,6 +482,8 @@ impl Desk {
                 .map(|choice| {
                     let detail = match choice {
                         Agent::ChatGpt(_) => tr("Use Codex permissions", "由 Codex 管理权限"),
+                        #[cfg(windows)]
+                        Agent::OpenCode(..) => "OpenCode",
                         Agent::Custom(_, p) => {
                             return format!("{}  ·  Codex · {}", choice.title(), p.wire.label());
                         }
@@ -542,9 +544,11 @@ impl Desk {
 
     fn running(&self, f: &mut Frame, r: Rect) {
         let Some(job) = &self.job else { return };
-        let seconds = job.since.elapsed().as_secs();
+        let seconds = job.elapsed().as_secs();
         let label = if job.stopping() {
             tr("Stopping…", "正在停止…")
+        } else if job.queued() {
+            tr("Queued", "排队中")
         } else {
             self.agent.title()
         };
@@ -563,7 +567,7 @@ impl Desk {
             Line::from(clip(&safe(&self.prompt), r.width as usize)).fg(DIM),
         );
         let start = self.events.len().saturating_sub((r.height - 3) as usize);
-        for (i, line) in self.events.iter().enumerate().skip(start) {
+        for (i, (_, line)) in self.events.iter().enumerate().skip(start) {
             let last = i + 1 == self.events.len();
             at(
                 f,

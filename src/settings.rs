@@ -132,6 +132,10 @@ pub fn set_language(code: &str) -> Result<()> {
 }
 
 pub fn write_file(path: &Path, contents: &str) -> Result<()> {
+    write_bytes(path, contents.as_bytes())
+}
+
+pub fn write_bytes(path: &Path, contents: &[u8]) -> Result<()> {
     let dir = path
         .parent()
         .ok_or(tr("No settings folder.", "找不到设置目录。"))?;
@@ -140,7 +144,7 @@ pub fn write_file(path: &Path, contents: &str) -> Result<()> {
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
     let mut file = fs::File::create_new(&temp)?;
     let result = (|| {
-        file.write_all(contents.as_bytes())?;
+        file.write_all(contents)?;
         drop(file);
         fs::rename(&temp, path)
     })();

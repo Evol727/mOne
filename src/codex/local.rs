@@ -48,13 +48,15 @@ fn command(cli: &Path, cwd: &Path) -> Command {
     cmd
 }
 
-struct Commands {
-    login: Option<Command>,
-    exec: Command,
-    route: Option<Route>,
+pub(super) struct Commands {
+    pub login: Option<Command>,
+    pub exec: Command,
+    pub route: Option<Route>,
+    pub read_only: bool,
+    pub opencode: bool,
 }
 
-fn prepare(cli: &Path, cwd: &Path, profile: Option<&Profile>) -> Result<Commands> {
+fn prepare(cli: &Path, cwd: &Path, profile: Option<&Profile>, read_only: bool) -> Result<Commands> {
     let login = profile.is_none().then(|| {
         let mut login = command(cli, cwd);
         login.args(["login", "status"]);
@@ -62,23 +64,33 @@ fn prepare(cli: &Path, cwd: &Path, profile: Option<&Profile>) -> Result<Commands
     });
     if let Some(p) = profile.filter(|p| p.wire != Wire::Responses) {
         let (route, local) = Route::start(p)?;
-        let mut exec = execution(cli, cwd, Some(&local), true)?;
+        let mut exec = execution(cli, cwd, Some(&local), true, read_only)?;
         exec.env("NO_PROXY", "127.0.0.1")
             .env("no_proxy", "127.0.0.1");
         return Ok(Commands {
+            opencode: false,
             login,
             exec,
             route: Some(route),
+            read_only,
         });
     }
     Ok(Commands {
+        opencode: false,
         login,
-        exec: execution(cli, cwd, profile, false)?,
+        exec: execution(cli, cwd, profile, false, read_only)?,
         route: None,
+        read_only,
     })
 }
 
-fn execution(cli: &Path, cwd: &Path, profile: Option<&Profile>, routed: bool) -> Result<Command> {
+fn execution(
+    cli: &Path,
+    cwd: &Path,
+    profile: Option<&Profile>,
+    routed: bool,
+    read_only: bool,
+) -> Result<Command> {
     let mut cmd = command(cli, cwd);
     cmd.args([
         "exec",
@@ -87,7 +99,11 @@ fn execution(cli: &Path, cwd: &Path, profile: Option<&Profile>, routed: bool) ->
         "--skip-git-repo-check",
         "--ignore-user-config",
         "--sandbox",
-        "workspace-write",
+        if read_only {
+            "read-only"
+        } else {
+            "workspace-write"
+        },
         "--no-subagents",
         // The bundled 0.179 CLI and the desktop CLI both support these
         // per-turn settings. Their dedicated command-line flags differ.
@@ -183,8 +199,8 @@ fn check(stop: &AtomicBool, deadline: Instant) -> Result<()> {
     }
     if Instant::now() >= deadline {
         return Err(tr(
-            "Codex timed out. No edits imported.",
-            "Codex 超时，未导入本轮修改。",
+            "Agent timed out. No edits imported.",
+            "助手运行超时，未导入本轮修改。",
         )
         .into());
     }
@@ -202,7 +218,7 @@ fn chatgpt_status(mut pipe: impl Read) -> io::Result<bool> {
         .any(|s| s.trim() == "Logged in using ChatGPT"))
 }
 
-fn launch<T: Send + 'static>(
+pub(crate) fn launch<T: Send + 'static>(
     mut cmd: Command,
     prompt: Option<String>,
     read: impl FnOnce(ChildStdout) -> io::Result<T> + Send + 'static,
@@ -264,7 +280,7 @@ fn launch<T: Send + 'static>(
         check(stop, deadline)?;
         thread::sleep(Duration::from_millis(15));
     }
-    let err = tr("Could not read Codex response.", "无法读取 Codex 回复。");
+    let err = tr("Could not read agent response.", "无法读取助手回复。");
     let written = matches!(writer.join(), Ok(Ok(())));
     Ok((
         exit.success() && written,
@@ -283,11 +299,26 @@ pub(crate) fn run(
     stop: &AtomicBool,
 ) -> Result<String> {
     exchange(task, prompt, timeout, progress, stop, |cwd| {
-        prepare(cli, cwd, profile)
+        prepare(cli, cwd, profile, false)
     })
 }
 
-fn exchange(
+#[cfg(windows)]
+pub(crate) fn inspect(
+    task: &Task,
+    cli: &Path,
+    profile: Option<&Profile>,
+    prompt: String,
+    timeout: Duration,
+    progress: &SyncSender<&'static str>,
+    stop: &AtomicBool,
+) -> Result<String> {
+    exchange(task, prompt, timeout, progress, stop, |cwd| {
+        prepare(cli, cwd, profile, true)
+    })
+}
+
+pub(super) fn exchange(
     task: &Task,
     prompt: String,
     timeout: Duration,
@@ -300,7 +331,13 @@ fn exchange(
     let stamp = task.created()?;
     let copy = Checkout::temporary(task)?;
     let cwd = copy.path();
-    let Commands { login, exec, route } = commands(&cwd)?;
+    let Commands {
+        login,
+        exec,
+        route,
+        read_only,
+        opencode,
+    } = commands(&cwd)?;
     let custom = login.is_none();
     if let Some(login) = login {
         let _ = progress.try_send(tr("Checking ChatGPT sign-in", "正在检查 ChatGPT 登录"));
@@ -318,12 +355,22 @@ fn exchange(
         ).into());
         }
     }
-    let _ = progress.try_send(tr("Starting local Codex", "正在启动本机 Codex"));
+    let _ = progress.try_send(if opencode {
+        tr("Starting bundled OpenCode", "正在启动内置 OpenCode")
+    } else {
+        tr("Starting local Codex", "正在启动本机 Codex")
+    });
     let events = progress.clone();
     let (ok, reply, _): (_, Reply, _) = launch(
         exec,
         Some(prompt),
-        move |pipe| turn::read_events(pipe, events),
+        move |pipe| {
+            #[cfg(windows)]
+            if opencode {
+                return turn::read_with(pipe, events, super::opencode::event);
+            }
+            turn::read_events(pipe, events)
+        },
         stop,
         deadline,
     )?;
@@ -331,6 +378,9 @@ fn exchange(
         route.finish()?;
     }
     if !ok || !reply.completed || reply.failed {
+        if opencode {
+            return Err(tr("OpenCode did not finish. Check API format, streaming and tool support. No edits imported.","OpenCode 未完成任务，未导入改动。请核对接口格式、流式输出和工具调用支持。").into());
+        }
         if custom {
             return Err(tr(
                 "Codex could not complete the turn. Press C then F8 to check the API format, URL, key, model ID and tool support. No changes imported.",
@@ -350,8 +400,10 @@ fn exchange(
         )
         .into());
     }
-    let _ = progress.try_send(tr("Reviewing changed files", "正在核对修改的文件"));
-    copy.import()?;
+    if !read_only {
+        let _ = progress.try_send(tr("Reviewing changed files", "正在核对修改的文件"));
+        copy.import()?;
+    }
     Ok(reply
         .text
         .chars()

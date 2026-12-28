@@ -42,7 +42,27 @@ impl Reply {
                     Some(tr("Received a reply", "已收到助手回复"))
                 }
                 "file_change" => Some(tr("File edit reported", "助手已报告文件变更")),
+                "command_execution"
+                    if item["aggregated_output"].as_str().is_some_and(|s| {
+                        s.contains("Access is denied")
+                            || (s.contains("Access to the path") && s.contains("is denied"))
+                            || s.contains("拒绝访问")
+                            || s.contains("访问被拒绝")
+                    }) =>
+                {
+                    Some(tr(
+                        "Access denied. Verify file changes.",
+                        "访问被拒绝，请核对实际改动。",
+                    ))
+                }
+                "command_execution"
+                    if item["exit_code"].as_i64().is_some_and(|c| c != 0)
+                        || item["status"] == "failed" =>
+                {
+                    Some(tr("Command returned an error", "命令返回错误"))
+                }
                 "command_execution" => Some(tr("Command finished", "命令已结束")),
+                "mcp_tool_call" => Some(tr("Tool call finished", "工具调用结束")),
                 _ => None,
             },
             "turn.completed" => {
@@ -63,6 +83,14 @@ pub(super) fn read_events(
     stream: impl Read,
     progress: SyncSender<&'static str>,
 ) -> io::Result<Reply> {
+    read_with(stream, progress, Reply::event)
+}
+
+pub(super) fn read_with(
+    stream: impl Read,
+    progress: SyncSender<&'static str>,
+    event: fn(&mut Reply, &Value) -> Option<&'static str>,
+) -> io::Result<Reply> {
     let mut reader = BufReader::new(stream);
     let mut reply = Reply::default();
     let mut line = Vec::new();
@@ -81,7 +109,7 @@ pub(super) fn read_events(
             continue;
         }
         if let Ok(row) = serde_json::from_slice::<Value>(&line) {
-            if let Some(message) = reply.event(&row) {
+            if let Some(message) = event(&mut reply, &row) {
                 let _ = progress.try_send(message);
             }
         }
@@ -119,6 +147,29 @@ pub(crate) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reports_command_failures_without_exposing_arguments_or_output() {
+        let (tx, rx) = std::sync::mpsc::sync_channel(4);
+        let data = concat!(
+            "{\"type\":\"item.started\",\"item\":{\"type\":\"command_execution\",\"command\":\"secret\"}}\n",
+            "{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\",\"exit_code\":1,\"aggregated_output\":\"private\"}}\n",
+            "{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\",\"exit_code\":0,\"aggregated_output\":\"Access to the path private is denied.\"}}\n",
+        );
+        let reply = read_events(data.as_bytes(), tx).unwrap();
+        assert!(!reply.completed && !reply.failed);
+        assert_eq!(
+            rx.iter().collect::<Vec<_>>(),
+            [
+                tr("Running a command", "正在运行命令"),
+                tr("Command returned an error", "命令返回错误"),
+                tr(
+                    "Access denied. Verify file changes.",
+                    "访问被拒绝，请核对实际改动。"
+                ),
+            ]
+        );
+    }
+
     #[test]
     fn only_explicit_completed_turns_and_messages_count() {
         let (tx, rx) = std::sync::mpsc::sync_channel(8);

@@ -1,6 +1,8 @@
 name: Release packages
 
 on:
+  push:
+    branches: ['publish/v*']
   release:
     types: [published]
 
@@ -15,80 +17,98 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            package: windows-x86_64.zip
+            package: 'windows-x86_64*'
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             package: linux-x86_64.tar.gz
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
-      TAG: ${{ github.event.release.tag_name }}
       TARGET: ${{ matrix.target }}
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Match ref to Cargo version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#publish/}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fxq "version = \"${tag#v}\"" Cargo.toml
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - run: rustup target add ${{ matrix.target }}
-      - run: cargo build --locked --release --target ${{ matrix.target }}
       - run: cargo test --locked --release --target ${{ matrix.target }}
-      - name: Check and package Windows binary
+      - name: Build Windows installer and portable ZIP from one payload
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $exe = './mOne.exe'
-          Copy-Item -LiteralPath "target/$env:TARGET/release/mOne.exe" -Destination $exe
-          ./scripts/set-icon.ps1 -Executable $exe
-          if ((& $exe --version) -cne "mOne $($env:TAG.Substring(1))" -or !$env:TAG.StartsWith('v')) {
-            throw 'Tag must match the Cargo version'
-          }
-          & $exe demo
-          if ($LASTEXITCODE -ne 0) { throw 'Demo failed' }
-          # The Windows CLI calls the matching Linux mOne helper under WSL.
-          # Optional upstream Codex tools are fetched only at the user's request.
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --release
           rustup target add x86_64-unknown-linux-musl
-          if ($LASTEXITCODE -ne 0) { throw 'Linux target unavailable' }
           cargo build --locked --release --target x86_64-unknown-linux-musl
-          if ($LASTEXITCODE -ne 0) { throw 'Linux helper build failed' }
-          New-Item -ItemType Directory -Path linux | Out-Null
-          Copy-Item -LiteralPath 'target/x86_64-unknown-linux-musl/release/mOne' -Destination linux
-          $stage = New-Item -ItemType Directory -Path target/desktop-release
-          ./scripts/build-desktop.ps1 -Stage $stage.FullName
-          Compress-Archive -LiteralPath $exe,"$($stage.FullName)/desktop",'linux','setup-codex.cmd','demo.cmd','tui.cmd','relay-demo.cmd','docs','README.md','README.zh-CN.md','CHANGELOG.md','LICENSE' -DestinationPath "mOne-$env:TAG-windows-x86_64.zip"
-      - name: Check and package Linux binary
+          ./scripts/package.ps1 -Installer
+          Expand-Archive -LiteralPath "dist/mOne-$env:TAG-windows-x86_64.zip" -DestinationPath target/verified
+          if ((& ./target/verified/mOne.exe --version) -cne "mOne $($env:TAG.Substring(1))") { throw 'Tag mismatch' }
+          ./target/verified/mOne.exe demo
+      - name: Package Linux CLI
         if: runner.os == 'Linux'
         shell: bash
         run: |
+          set -euo pipefail
+          cargo build --locked --release --target "$TARGET"
           cp "target/$TARGET/release/mOne" ./mOne
           test "$TAG" = "v$(./mOne --version | cut -d' ' -f2)"
           ./mOne demo
-          tar -czf "mOne-$TAG-linux-x86_64.tar.gz" mOne docs README.md README.zh-CN.md CHANGELOG.md LICENSE
+          mkdir -p dist
+          tar -czf "dist/mOne-$TAG-linux-x86_64.tar.gz" mOne docs README.md README.zh-CN.md CHANGELOG.md LICENSE
       - uses: actions/upload-artifact@v4
         with:
           name: mOne-${{ matrix.target }}
-          path: mOne-${{ env.TAG }}-${{ matrix.package }}
+          path: dist/mOne-${{ env.TAG }}-${{ matrix.package }}
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
   attach:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: mOne-*
           merge-multiple: true
           path: packages
-      - name: Attach both archives and their checksums to the published release
+      - name: Verify archives, generate checksums and publish
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
         run: |
-          win="mOne-$TAG-windows-x86_64.zip"
-          linux="mOne-$TAG-linux-x86_64.tar.gz"
-          sha256sum "$win" "$linux" > SHA256SUMS
-          gh release upload "$TAG" "$win" "$linux" SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#publish/}"
+          win="mOne-$tag-windows-x86_64.zip"
+          setup="mOne-$tag-windows-x86_64-Setup.exe"
+          linux="mOne-$tag-linux-x86_64.tar.gz"
+          test -s "$setup"
+          unzip -tq "$win"
+          unzip -Z1 "$win" > files.txt
+          for f in mOne.exe desktop/mOne.Desktop.exe desktop/WebView2Loader.dll desktop/Microsoft.Web.WebView2.Core.dll desktop/Microsoft.Web.WebView2.WinForms.dll opencode/opencode.exe opencode/OpenCode-MIT.md linux/mOne docs/agents/New-DiffReview.ps1; do
+            grep -Fxq "$f" files.txt
+          done
+          tar -tzf "$linux" > linux-files.txt
+          grep -Fxq mOne linux-files.txt
+          sha256sum "$setup" "$win" "$linux" > SHA256SUMS
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            test -s "../docs/releases/$tag.md"
+            gh release create "$tag" "$setup" "$win" "$linux" SHA256SUMS --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "mOne $tag · 多 Agent 工作台" --notes-file "../docs/releases/$tag.md" --latest
+          else
+            gh release upload "$tag" "$setup" "$win" "$linux" SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          fi

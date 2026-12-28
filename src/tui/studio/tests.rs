@@ -3,7 +3,7 @@ use super::*;
 use crate::git;
 use crossterm::event::KeyCode::*;
 use ratatui::{Terminal, backend::TestBackend};
-use std::fs;
+use std::{fs, time::Duration};
 
 fn render(desk: &mut Desk, w: u16, h: u16) -> String {
     let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
@@ -24,7 +24,7 @@ fn protocol_picker_routes_editor_controls_and_reviews_the_exact_endpoint() {
     d.models = models::Picker::load(Some(root.join(".fon/test-settings")));
     d.choices = vec![Agent::ChatGpt(root.join("mock-cli")), Agent::Inspect];
     d.agent = d.choices[0].clone();
-    d.receive_task("keep this draft", &mut history).unwrap();
+    d.receive_task("keep this draft").unwrap();
     d.key(F(8), &mut history).unwrap();
     d.key(Char('n'), &mut history).unwrap();
     d.insert("http://127.0.0.1:9400/v1/chat/completions/");
@@ -101,7 +101,7 @@ fn switching_providers_on_consent_rechecks_the_task_and_clears_history() {
     d.agent = d.choices[0].clone();
     d.last_reply = "previous-chat".into();
     d.include_reply = true;
-    d.receive_task("keep this draft", &mut history).unwrap();
+    d.receive_task("keep this draft").unwrap();
     assert_eq!(d.page, Page::Consent);
     let _ = render(&mut d, 124, 34);
     let open = d.controls.click(Target::Key(F(8)));
@@ -168,8 +168,7 @@ fn consent_sections_and_actions_stay_in_sync_after_resize() {
     let mut history = Projects::default();
     let mut d = Desk::new(&root, studio(), &history, false).unwrap();
     d.agent = Agent::ChatGpt(PathBuf::from("test-cli.exe"));
-    d.receive_task("新需求，保留原来的按键", &mut history)
-        .unwrap();
+    d.receive_task("新需求，保留原来的按键").unwrap();
     let screen = render(&mut d, 128, 36);
     assert!(screen.contains(tr("Access and cost", "访问权限与用量")));
     assert!(screen.contains(tr("Request to send", "本轮发送内容")));
@@ -193,7 +192,7 @@ fn home_task_goes_to_consent_with_the_project_and_never_starts_by_itself() {
     let task = "帮我在mOne加个按钮";
     let mut d = Desk::new(&root, studio(), &history, false).unwrap();
     d.agent = Agent::ChatGpt(PathBuf::from("example.exe"));
-    d.receive_task(task, &mut history).unwrap();
+    d.receive_task(task).unwrap();
     assert_eq!(d.page, Page::Consent);
     assert_eq!(d.cursor, task.len());
     assert!(!d.confirmed_visible);
@@ -206,7 +205,7 @@ fn home_task_goes_to_consent_with_the_project_and_never_starts_by_itself() {
     assert_eq!(d.prompt, task);
     d.key(F(3), &mut history).unwrap();
     let mut offline = Desk::new(&root, d.access, &history, false).unwrap();
-    offline.receive_task(task, &mut history).unwrap();
+    offline.receive_task(task).unwrap();
     assert_eq!(offline.page, Page::Write);
     assert!(offline.job.is_none() && d.job.is_none());
     assert!(Save::list(&root).unwrap().is_empty());
@@ -221,7 +220,7 @@ fn home_task_respects_secret_checks_and_preserves_unreviewed_edits() {
     let mut history = Projects::read(Some(dir.join("state")));
     let mut d = Desk::new(&root, studio(), &history, false).unwrap();
     d.agent = Agent::ChatGpt(PathBuf::from("example.exe"));
-    d.receive_task("secret sk-example-not-a-real-token", &mut history)
+    d.receive_task("secret sk-example-not-a-real-token")
         .unwrap();
     assert_eq!(d.page, Page::Write);
     assert!(!d.notice.is_empty() && d.job.is_none());
@@ -229,8 +228,7 @@ fn home_task_respects_secret_checks_and_preserves_unreviewed_edits() {
     fs::write(d.current().unwrap().work().join("edit.txt"), "kept").unwrap();
     let mut next = Desk::new(&root, studio(), &history, false).unwrap();
     next.agent = d.agent;
-    next.receive_task("保留之前工作，加个按钮", &mut history)
-        .unwrap();
+    next.receive_task("保留之前工作，加个按钮").unwrap();
     assert_eq!(next.page, Page::Results);
     assert!(!next.patch.is_empty());
     next.key(Char('C'), &mut history).unwrap();
@@ -359,6 +357,8 @@ fn guided_diagnosis_is_scoped_to_this_turn_and_never_inherits_a_prompt() {
     assert!(d.job.is_none());
     d.change_page(Page::Results);
     d.outcome = Some(job::Outcome {
+        #[cfg(windows)]
+        review: None,
         summary: "PRIVATE_SUMMARY".into(),
         check: "PRIVATE_CMD".into(),
         finding: smart::Finding::MissingDependency,

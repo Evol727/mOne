@@ -108,6 +108,8 @@ fn local_turn_uses_stdin_and_commits_only_after_completion() {
                         assert!(!dir.starts_with(&root));
                         temp = Some(dir.to_owned());
                         Ok(Commands {
+                            opencode: false,
+                            read_only: false,
                             login: Some(fixture(dir, auth)),
                             exec: fixture(dir, mode),
                             route: None,
@@ -137,7 +139,10 @@ fn local_turn_uses_stdin_and_commits_only_after_completion() {
 
 #[test]
 fn command_uses_explicit_permissions_and_no_api_environment() {
-    let cmd = execution(Path::new("codex"), Path::new("copy"), None, false).unwrap();
+    let cmd = execution(Path::new("codex"), Path::new("copy"), None, false, false).unwrap();
+    let review = execution(Path::new("codex"), Path::new("copy"), None, false, true).unwrap();
+    assert!(review.get_args().any(|a| a == "read-only"));
+    assert!(!review.get_args().any(|a| a == "workspace-write"));
     let args: Vec<_> = cmd.get_args().map(|s| s.to_str().unwrap()).collect();
     assert_eq!(args.last(), Some(&"-"));
     assert!(
@@ -176,7 +181,14 @@ fn custom_provider_only_passes_a_scoped_key_to_the_cli() {
         None,
     )
     .unwrap();
-    let cmd = execution(Path::new("codex"), Path::new("copy"), Some(&p), false).unwrap();
+    let cmd = execution(
+        Path::new("codex"),
+        Path::new("copy"),
+        Some(&p),
+        false,
+        false,
+    )
+    .unwrap();
     let args: Vec<_> = cmd.get_args().map(|s| s.to_str().unwrap()).collect();
     for setting in [
         "--ignore-user-config",
@@ -197,7 +209,14 @@ fn custom_provider_only_passes_a_scoped_key_to_the_cli() {
             .any(|(k, v)| k == PROVIDER_KEY && v == Some("test-token".as_ref()))
     );
     let local = Profile::new("local:latest", "http://127.0.0.1:1234/v1", "", None).unwrap();
-    let cmd = execution(Path::new("codex"), Path::new("copy"), Some(&local), false).unwrap();
+    let cmd = execution(
+        Path::new("codex"),
+        Path::new("copy"),
+        Some(&local),
+        false,
+        false,
+    )
+    .unwrap();
     assert!(
         !cmd.get_args()
             .any(|s| s.to_string_lossy().contains("env_key"))
@@ -274,7 +293,7 @@ fn exercise_provider(key: &str, wire: Wire) {
                 &tx,
                 &stop,
                 |dir| {
-                    let mut commands = prepare(&cli, dir, Some(&profile))?;
+                    let mut commands = prepare(&cli, dir, Some(&profile), false)?;
                     if wire != Wire::Responses {
                         assert!(commands.route.is_some());
                         assert!(

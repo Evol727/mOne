@@ -32,3 +32,7 @@ jobs:
         run: cargo test --locked -- --ignored sandbox_
       - run: cargo build --locked --release
       - run: cargo run --locked --release -- demo
+      - name: Check Windows desktop and workbench
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-desktop.ps1 -Prepare -BuildView

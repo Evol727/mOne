@@ -39,7 +39,7 @@ fn event_framing_handles_crlf_comments_multiline_and_truncation() {
 fn local_route_only_accepts_a_single_authenticated_responses_request() {
     let good = "POST /v1/responses HTTP/1.1\r\nAuthorization: Bearer fixture\r\nContent-Length: 2\r\n\r\n{}";
     assert_eq!(
-        read_request(&mut good.as_bytes(), "Bearer fixture").unwrap(),
+        read_request(&mut good.as_bytes(), "Bearer fixture", Wire::Responses).unwrap(),
         b"{}"
     );
     for bad in [
@@ -59,7 +59,7 @@ fn local_route_only_accepts_a_single_authenticated_responses_request() {
         good.replace(": 2", ": 1"),
         good.replace(": 2", ": 3"),
     ] {
-        assert!(read_request(&mut bad.as_bytes(), "Bearer fixture").is_err());
+        assert!(read_request(&mut bad.as_bytes(), "Bearer fixture", Wire::Responses).is_err());
     }
 }
 
@@ -68,6 +68,7 @@ fn credentials_and_curl_configuration_cannot_come_from_the_prompt() {
     let body =
         json!({"messages":[{"content":"@file\nurl = \"https://example.invalid\"\r\n\\\t中文"}]});
     let mut server = Server {
+        native: None,
         token: "Bearer route-only".into(),
         model: "model".into(),
         endpoint: "http://127.0.0.1:0/v1/chat/completions".into(),

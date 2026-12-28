@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mOne</title>
 <style>/*STYLE*/</style>
@@ -12,21 +12,28 @@
   <aside>
     <img alt="mOne" draggable="false" class="brand" src="data:image/png;base64,__LOGO__">
     <nav id="rail"></nav>
-    <div id="pins"></div>
+    <div id="navMark" aria-hidden="true"></div>
     <nav id="bottom"></nav>
   </aside>
   <div id="stage">
-    <div id="art" aria-hidden="true"></div>
     <header><div id="location"></div><div id="status"></div></header>
     <main id="main"></main>
-    <div id="foot"></div>
   </div>
   <div id="shade" hidden></div>
   <section id="panel" hidden></section>
-  <div id="tooltip" role="tooltip" aria-hidden="true"></div>
 </div>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script>/*ICONS*/</script>
+<script>/*UI*/</script>
+<script>/*BRIDGE*/</script>
+<script>/*MODELS*/</script>
+<script>/*SETTINGS*/</script>
+<script>/*CHAT*/</script>
+<script>/*RACE*/</script>
+<script>/*TEAM*/</script>
+<script>/*AGENTS*/</script>
+<script>/*BOARD*/</script>
+<script>/*PANELS*/</script>
 <script>/*APP*/</script>
 </body></html>

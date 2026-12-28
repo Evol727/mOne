@@ -30,8 +30,12 @@ $program = Join-Path $out 'mOne.Desktop.exe'
 $argsList = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
     "/out:$program","/win32icon:$root\assets\mOne.ico","/win32manifest:$source\app.manifest",
     "/reference:$out\Microsoft.Web.WebView2.Core.dll","/reference:$out\Microsoft.Web.WebView2.WinForms.dll",
-    '/reference:System.Web.Extensions.dll',"/resource:$source\index.html,index.html",
-    "/resource:$source\style.css,style.css","/resource:$source\app.js,app.js",
-    "/resource:$source\icons.js,icons.js","/resource:$root\docs\mOne.png,logo.png","$source\Window.cs")
-& $compiler @argsList
-if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
+    '/reference:System.Web.Extensions.dll')
+$document = New-TemporaryFile
+try {
+    & (Join-Path $PSScriptRoot 'desktop-document.ps1') -OutputFile $document.FullName
+    & $compiler @argsList "/resource:$($document.FullName),index.html" "$source\Window.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
+} finally {
+    Remove-Item -LiteralPath $document.FullName
+}

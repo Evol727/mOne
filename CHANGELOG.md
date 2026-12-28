@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+## [0.4.0](https://github.com/Evol727/mOne/releases/tag/v0.4.0) · Multi-agent workbench · 2026-12-28
+
+- Recover interrupted Windows desktop tasks in submission order, including queued copies and team stages. Restore the original task as a draft and review the files before authorizing a new run.
+- Discover versioned Agent plugins, enable or disable individual manifests and enforce supported roles at review and dispatch. Include a buildable DiffReview example.
+
+- Schedule single turns, teams and comparisons through one four-slot queue per open project. Show waiting jobs, cancel them before dispatch and revalidate copies at execution. Share model invocation and offline checks across workflows.
+
+- Share review and task commands between the terminal and desktop. Assemble the same UI for WebView2 and browser tests, check desktop workflows in Windows CI, and report oversized messages before sending them.
+
+- Give projects and working copies the main desktop view. Run independent agent tasks on different copies, hand off existing edits, save and branch versions, compare changes and preview static pages side by side.
+
+- Follow team conversations, pause waiting members and send them notes. Opt into up to two repair and re-review passes. Try the entire flow offline.
+- Add system, light and dark themes, a reduced motion preference, Ctrl + K navigation, resizable panels, first-run setup and an optional offline installer for Windows previews.
+
+- Select participants in the desktop Agent manager, assign roles by permission and run independent reviews of one diff. Streamline the sidebar and add motion that respects the system's reduced motion setting.
+
+- Pair local agents with one-time invitations, restrict their roles and select personal skills and memory. Support Cursor Agent, single assignments, team notes and saving replies as skill drafts. Simplify the desktop workspace.
+
+- Detect local Windows agents and distinguish runnable tools from launch scripts and configuration folders. Assign Claude Code or Gemini CLI to team roles using their own local accounts.
+
+- Bundle OpenCode 2.6.7 with Windows x64 desktop builds. Use third-party streaming APIs for chat, comparisons and team roles without a ChatGPT login or a separate CLI installation. Keep provider keys in mOne and verify the bundled executable before each run.
+
+- Assign planning, implementation and review to separate agents on Windows. Check the working copy offline and review the full pending diff before applying. Includes a scripted Lab example and a JSON adapter for trusted executables.
+- Save private project notes, include selected context, and import self-contained SKILL.md role instructions.
+- Keep Windows Studio conversations by project with Windows account protection. Follow up in the same view, switch conversations and review previous messages before including them.
+- Attach UTF-8 text by dropping or choosing files, preview the outgoing request, and copy formatted replies or individual code blocks.
+- Follow live steps with elapsed times, stop a task, and review the current copy separately from the conversation history.
+- Compare two agent turns in parallel copies from a shared save on Windows. Review both destinations, stop either turn, compare checks and diffs, and choose one copy before a separate writeback review. Lab includes an offline scripted example.
+
 ## [0.3.0](https://github.com/Evol727/mOne/releases/tag/v0.3.0) · mOne Desktop · 2026-12-26
 
 - Open a light Windows desktop workspace with a mouse-driven sidebar, animated controls, project suggestions, favorites, review dialogs and an offline demo. Keep the entire extracted folder together. Terminal Studio is available with `mOne studio --terminal`.
