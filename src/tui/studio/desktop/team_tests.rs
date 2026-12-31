@@ -39,7 +39,13 @@ fn team_consent_freezes_roles_and_rejects_changed_files() {
     );
     assert!(!state.to_string().contains("key-right"));
     for cmd in [
-        "select", "raceDemo", "apply", "home", "teamEdit", "approve", "review",
+        "select",
+        "raceReview",
+        "apply",
+        "home",
+        "teamEdit",
+        "approve",
+        "review",
     ] {
         assert!(
             ui.handle(&json!({"cmd":cmd,"revision":ui.revision}))
@@ -316,9 +322,12 @@ fn appearance_persists_independently_of_a_task() {
             .is_err()
     );
     let saved = ui
-        .handle(&json!({"cmd":"preferences","reduced":true}))
+        .handle(&json!({"cmd":"preferences","reduced":true,"silent":true}))
         .unwrap();
-    assert_eq!(saved, json!({"theme":"dark","guided":true,"reduced":true}));
+    assert_eq!(
+        saved,
+        json!({"theme":"dark","guided":true,"reduced":true,"silent":true})
+    );
     assert_eq!(json!(preferences::Prefs::read(ui.dir.as_deref())), saved);
     assert_eq!(original, ui.revision);
     fs::remove_dir_all(root).unwrap();

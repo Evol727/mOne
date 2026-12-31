@@ -274,6 +274,9 @@ fn choices_keep_keys_private_and_require_current_approval() {
         "apply",
         "restore",
         "teamInfo",
+        "discoverAgents",
+        "readChat",
+        "boardTick",
         "pairList",
     ] {
         assert!(

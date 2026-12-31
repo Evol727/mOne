@@ -1,5 +1,6 @@
 "use strict";
 const paths={
+ tasks:'<path d="M10 5h11M10 12h11M10 19h11M2 5l2 2 3-4M2 12l2 2 3-4"/><circle cx="4.5" cy="19" r="1.5"/>',
  projectGrid:`<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>`,
  branch:`<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 8v8m0-1c0-6 12 0 12-6"/>`,
  savePoint:`<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/>`,
@@ -19,7 +20,6 @@ const paths={
  models:`<path class="top" d="m2 8 10-5 10 5-10 5Z"/><path d="m2 12 10 5 10-5"/><path class="base" d="m2 16 10 5 10-5"/>`,
  compass:`<path d="M4 7h16M4 17h16"/><rect class="slider1" x="7" y="4" width="4" height="6" rx="1.8" fill="var(--knob,#fff)"/><rect class="slider2" x="14" y="14" width="4" height="6" rx="1.8" fill="var(--knob,#fff)"/>`,
  diff:`<rect x="4" y="3" width="16" height="18" rx="3"/><path class="plus" d="M9 9h6m-3-3v6"/><path class="minus" d="M9 16h6"/>`,
- lab:`<rect x="3" y="5" width="16" height="16" rx="5"/><path class="play" d="M9 10v6l5-3Z" fill="currentColor"/><path class="shine" d="M19 1v8m-4-4h8" stroke-width="2.4" stroke="var(--knob,#fff)"/><path class="shine" d="M19 1v8m-4-4h8"/>`,
  settings:`<path d="m9 4 1-2h4l1 2 2 .9 2.2-.2 2 3.6L20 10v4l1.2 1.7-2 3.6-2.2-.2-2 .9-1 2h-4l-1-2-2-.9-2.2.2-2-3.6L4 14v-4L2.8 8.3l2-3.6 2.2.2Z"/><circle cx="12" cy="12" r="3.4"/>`,
  shield:`<path d="M12 2.5 4 6v5c0 5 3.5 8.5 8 10.5 4.5-2 8-5.5 8-10.5V6Z"/><path class="tick" d="m8.5 12 2.4 2.4 4.9-5"/>`,
  plus:"M5 12h14M12 5v14", close:"m6 6 12 12M6 18 18 6", down:"m6 9 6 6 6-6", right:"m9 6 6 6-6 6",

@@ -1,6 +1,6 @@
 //! Route a single wire command by its allowed workspace state. Only the
 //! command name is decoded here. Large prompts and attachments stay borrowed.
-use super::{Agent, Workspace, board, chat, demo, discovery, field, pair, profiles, race};
+use super::{Agent, Workspace, board, chat, discovery, field, pair, profiles, race};
 use crate::{Result, settings, tr};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,6 +22,9 @@ enum Action {
     TeamStart,
     TeamCancel,
     Find,
+    TeamInfo,
+    DiscoverAgents,
+    ReadChat,
     CheckFiles,
     LookupCancel,
     LookupPoll,
@@ -42,20 +45,15 @@ enum Action {
 #[serde(rename_all = "camelCase")]
 enum Idle {
     RaceReview,
-    RaceDemo,
-    TeamInfo,
     TeamEdit,
     PluginAccess,
     TeamReview,
-    TeamDemo,
-    DiscoverAgents,
     Mode,
     Lang,
     Favorite,
     Home,
     Chat,
     DeleteChat,
-    Demo,
     Open,
     Review,
     Refine,
@@ -104,6 +102,20 @@ impl Workspace {
                 Err(tr("Review the team first.", "请先核对本轮协作。").into())
             }
             Find => Ok(self.find(field(msg, "text")?)),
+            TeamInfo | DiscoverAgents | ReadChat
+                if self
+                    .desk
+                    .as_ref()
+                    .is_some_and(|d| d.page.awaiting_decision()) =>
+            {
+                Err(tr("Review the current task first.", "请先核对当前操作。").into())
+            }
+            TeamInfo => self.team_info(),
+            DiscoverAgents => Ok(discovery::catalog(
+                self.desk.as_ref().map(|d| d.root.as_path()),
+            )),
+            ReadChat if msg["revision"] == self.revision => self.chats.read_thread(msg),
+            ReadChat => Err("Refresh conversations".into()),
             CheckFiles => {
                 chat::attachments(msg)?;
                 Ok(Value::Null)
@@ -122,6 +134,11 @@ impl Workspace {
                     .as_ref()
                     .filter(|d| d.job.is_some())
                     .ok_or("No active job")?;
+                if let Some(key) = msg.get("copyId") {
+                    if key != &board::desk_id(d) || msg["revision"] != self.revision {
+                        return Err("Task selection changed".into());
+                    }
+                }
                 d.stop();
                 self.chats.journal.retire(Some(&board::desk_id(d)));
                 Ok(self.state())
@@ -148,14 +165,13 @@ impl Workspace {
     fn idle(&mut self, cmd: Idle, msg: &Value) -> Result<Value> {
         use Idle::*;
         self.lookup = None;
-        if matches!(cmd, Home | Apply | RaceReview | RaceDemo) {
+        if matches!(cmd, Home | Apply | RaceReview) {
             self.board.require_idle()?;
         }
         match cmd {
             Profile(action) => return self.configure(action, msg),
             Pair(action) => return self.pair(action, msg),
-            RaceReview | RaceDemo => self.plan_race(cmd == RaceDemo, msg)?,
-            TeamInfo => return self.team_info(),
+            RaceReview => self.plan_race(false, msg)?,
             PluginAccess => {
                 let d = self
                     .desk
@@ -173,11 +189,6 @@ impl Workspace {
                 self.revision += 1;
                 return self.team_info();
             }
-            DiscoverAgents => {
-                return Ok(discovery::catalog(
-                    self.desk.as_ref().map(|d| d.root.as_path()),
-                ));
-            }
             TeamEdit => {
                 if msg["revision"] != self.revision
                     || self.desk.as_ref().is_none_or(|d| d.agent == Agent::Demo)
@@ -188,13 +199,12 @@ impl Workspace {
                 self.revision += 1;
                 return self.team_info();
             }
-            TeamReview | TeamDemo => self.review_team(msg, cmd == TeamDemo)?,
+            TeamReview => self.review_team(msg, false)?,
             Mode => self.set_mode(msg)?,
             Lang => settings::set_language(field(msg, "lang")?)?,
             Favorite => self.favorite(Path::new(field(msg, "path")?))?,
             Home => self.close_project(),
             Chat | DeleteChat => self.select_chat(msg, cmd == DeleteChat)?,
-            Demo => self.open(demo::project()?, true)?,
             Open => self.open(PathBuf::from(field(msg, "path")?), false)?,
             Review => self.review(msg)?,
             Refine => self.refine()?,

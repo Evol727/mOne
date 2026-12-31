@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.5.0](https://github.com/Evol727/mOne/releases/tag/v0.5.0) · Task center and file-level merge · 2026-12-31
+
+- Switch between full pages while agents work. Track running, queued and review-ready copies, see queue positions and stop a single job. Background notifications show only status.
+- Send notes to pending steps in the selected copy. Save follow-ups for the next turn when all steps have started.
+- Run local checks on two idle copies, compare code and preview local pages with automatic refresh. Scripts and networking stay disabled in previews.
+- Select files from either copy, resolve conflicts and create a third copy. Recheck both inputs before merging. Undo the latest unchanged merge in the current project session by archiving it.
+- Remove the desktop sample project and simplify navigation. Existing user files are preserved.
+
 ## [0.4.0](https://github.com/Evol727/mOne/releases/tag/v0.4.0) · Multi-agent workbench · 2026-12-28
 
 - Recover interrupted Windows desktop tasks in submission order, including queued copies and team stages. Restore the original task as a draft and review the files before authorizing a new run.

@@ -1,5 +1,6 @@
 //! Project workbench. A copy is identified by its base marker and its name,
 //! never by a list index or a path accepted from the window.
+mod merge;
 use super::{Agent, Desk, Page, Workspace, chat::Ticket, field, room::Room, session::RunProgress};
 use crate::{Result, Task, save::Save, snapshot, tr};
 use serde_json::{Value, json};
@@ -7,12 +8,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
-    #[serde(rename = "boardSample")]
-    Sample,
     #[serde(rename = "boardList")]
     List,
     #[serde(rename = "boardPulse")]
     Pulse,
+    #[serde(rename = "boardTick")]
+    Tick,
     #[serde(rename = "boardStop")]
     Stop,
     #[serde(rename = "boardSwitch")]
@@ -27,6 +28,10 @@ pub(super) enum Action {
     Stats,
     #[serde(rename = "boardCompare")]
     Compare,
+    #[serde(rename = "boardMerge")]
+    Merge,
+    #[serde(rename = "boardUndoMerge")]
+    UndoMerge,
     #[serde(rename = "boardPreview")]
     Preview,
     #[serde(rename = "boardCheck")]
@@ -71,6 +76,7 @@ pub(super) struct Board {
     workers: Vec<Background>,
     // Keep recent check logs for instant switching, without retaining old profiles.
     finished: Vec<Desk>,
+    merged: Option<merge::Receipt>,
 }
 
 impl Board {
@@ -109,6 +115,14 @@ impl Board {
             self.finished.remove(0);
         }
     }
+    pub(super) fn active_room(&self, id: &str) -> Option<&Room> {
+        let w = self.workers.iter().find(|w| desk_id(&w.desk) == id)?;
+        let job = w.desk.job.as_ref()?;
+        if job.stopping() || job.done() {
+            return None;
+        }
+        w.room.as_ref()
+    }
     fn live(&self) -> Vec<Value> {
         self.workers
             .iter()
@@ -118,15 +132,41 @@ impl Board {
                 RunProgress::read(job).attach(json!({
                     "name":d.name,"id":desk_id(d),"last":w.ticket.card(),
                     "step":d.events.last().map(|s|s.1),
-                    "paused":w.room.as_ref().is_some_and(Room::paused)
+                    "paused":w.room.as_ref().is_some_and(Room::paused),
+                    "room":w.room.as_ref().map(Room::controls)
                 }))
             })
             .collect()
     }
 }
 
+pub(super) fn completion(d: &Desk, stopped: bool) -> Value {
+    let status = if stopped {
+        "stopped"
+    } else if d.blocked || !d.error.is_empty() || d.outcome.is_none() {
+        "failed"
+    } else if !d.patch.is_empty() {
+        "review"
+    } else {
+        "complete"
+    };
+    json!({"id":desk_id(d), "name":d.name, "status":status})
+}
+
 impl Workspace {
-    fn poll_background(&mut self) -> Vec<String> {
+    /// All finished tickets are archived before publishing a single snapshot.
+    fn board_tick(&mut self, msg: &Value) -> Result<Value> {
+        let mut done = self.poll_background();
+        let current = self.advance_current(msg, &mut done)?;
+        let state = if done.is_empty() {
+            Value::Null
+        } else {
+            self.changed_state()
+        };
+        Ok(json!({"current":current, "workers":self.board.live(), "done":done, "state":state}))
+    }
+
+    fn poll_background(&mut self) -> Vec<Value> {
         let mut done = vec![];
         let mut i = 0;
         while i < self.board.workers.len() {
@@ -137,8 +177,8 @@ impl Workspace {
                 continue;
             }
             let w = self.board.workers.remove(i);
+            done.push(completion(&w.desk, progress.stopping));
             progress.archive(&w.desk, &mut self.chats, w.room, Some(w.ticket));
-            done.push(w.desk.name.clone());
             self.board.cache(w.desk);
         }
         done
@@ -151,11 +191,11 @@ impl Workspace {
         for (name, task) in tasks {
             let created = task.created()?;
             let key = id(&name, &task.base, created);
-            let last = self.chats.card(&key);
+            let (last, check) = self.chats.cards(&key);
             let running = self.board.workers.iter().find(|w| desk_id(&w.desk) == key);
             let cached = self.board.finished.iter().find(|c| desk_id(c) == key);
             rows.push(json!({"id":key,"name":name,"base":task.base,
-                "last":running.and_then(|w|w.ticket.card()).or(last),
+                "last":running.and_then(|w|w.ticket.card()).or(last), "lastCheck":check,
                 "applied":cached.is_some_and(|c|c.page==Page::Applied),
                 "created":created.duration_since(UNIX_EPOCH)?.as_millis()}));
         }
@@ -280,15 +320,6 @@ impl Workspace {
         if msg["revision"] != self.revision {
             return Err(changed().into());
         }
-        if cmd == Action::Sample {
-            if self.desk.is_some() {
-                return Err("Close this project first".into());
-            }
-            let project = super::preview::sample()?;
-            self.history.remember(&project, "A")?;
-            self.open(project, false)?;
-            return Ok(self.changed_state());
-        }
         let d = self.desk.as_ref().ok_or("No project")?;
         if d.agent == Agent::Demo
             || !matches!(
@@ -326,8 +357,13 @@ impl Workspace {
                 );
             }
             Action::List => return self.copies(d),
+            Action::Tick => return self.board_tick(msg),
             Action::Pulse => {
-                let done = self.poll_background();
+                let done: Vec<_> = self
+                    .poll_background()
+                    .into_iter()
+                    .map(|d| d["name"].clone())
+                    .collect();
                 let state = if done.is_empty() {
                     Value::Null
                 } else {
@@ -419,29 +455,9 @@ impl Workspace {
                 }
                 return Ok(json!({"files":files,"add":add,"del":del,"changed":!patch.is_empty()}));
             }
-            Action::Compare => {
-                let a = self.stable(&msg["left"])?;
-                let b = self.stable(&msg["right"])?;
-                if a.dir == b.dir || a.base != b.base {
-                    return Err(tr(
-                        "Choose two different copies with the same base.",
-                        "请选择两个起点相同的不同副本。",
-                    )
-                    .into());
-                }
-                let left = a.patch(None)?;
-                let right = b.patch(None)?;
-                let delta = a.patch(Some(&b))?;
-                for patch in [&left, &right, &delta] {
-                    Desk::check_size(patch)?
-                }
-                if a.patch(None)? != left || b.patch(None)? != right {
-                    return Err(changed().into());
-                }
-                return Ok(
-                    json!({"left":String::from_utf8_lossy(&left),"right":String::from_utf8_lossy(&right),"delta":String::from_utf8_lossy(&delta)}),
-                );
-            }
+            Action::Compare => return self.compare_for_merge(msg),
+            Action::Merge => self.merge_copies(msg)?,
+            Action::UndoMerge => self.undo_merge(msg)?,
             Action::Preview => return super::preview::page(&self.stable(msg)?, msg),
             Action::Check
                 if d.job.is_none()
@@ -465,7 +481,7 @@ impl Workspace {
                 }
                 result?;
             }
-            Action::Check | Action::Sample | Action::Save => return Err(changed().into()),
+            Action::Check | Action::Save => return Err(changed().into()),
         }
         Ok(self.changed_state())
     }

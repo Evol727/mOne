@@ -8,6 +8,9 @@ function createDesktopBridge(host) {
  let sequence = 0;
 
  host.addEventListener("message", ({data: reply}) => {
+  if(reply?.event==="openTasks"){
+   window.dispatchEvent(new Event("mone-tasks"));return;
+  }
   const request = pending.get(reply?.id);
   if (!request) return;
   pending.delete(reply.id);
@@ -38,6 +41,11 @@ function createDesktopBridge(host) {
    host.postMessage(JSON.stringify({cmd:"frameTheme", dark}));
   }
  }
- return {rpc, frameTheme};
+ function notifyCompletion(done){
+  if(typeof host.postMessageWithAdditionalObjects!=="function"||!done.some(x=>x.status!=="stopped"))return;
+  host.postMessage(JSON.stringify({cmd:"taskNotice",english:state.lang==="en",
+   failed:done.some(x=>x.status==="failed"),review:done.some(x=>x.status==="review")}));
+ }
+ return {rpc, frameTheme, notifyCompletion};
 }
-const {rpc, frameTheme} = createDesktopBridge(window.chrome.webview);
+const {rpc, frameTheme, notifyCompletion} = createDesktopBridge(window.chrome.webview);

@@ -17,8 +17,9 @@ async function test() {
   postMessageWithAdditionalObjects() {}
  };
  const source = fs.readFileSync(path.join(__dirname, "../desktop/bridge.js"), "utf8");
- const {rpc, frameTheme} = vm.runInNewContext(source + "\n({rpc,frameTheme})", {
-  window: {chrome: {webview}}, TextEncoder, t: (_, en) => en
+ const events=[];
+ const {rpc, frameTheme,notifyCompletion} = vm.runInNewContext(source + "\n({rpc,frameTheme,notifyCompletion})", {
+  window: {chrome: {webview},dispatchEvent:e=>events.push(e.type)}, Event, state:{lang:"zh"}, TextEncoder, t: (_, en) => en
  });
  const a = rpc("init"), b = rpc("find", {cmd: "other", id: 999, text: "山野"});
  assert.deepEqual(sent, [{cmd:"init",id:1},{cmd:"find",id:2,text:"山野"}]);
@@ -47,6 +48,12 @@ async function test() {
  assert.equal(sent.length, 4);
  frameTheme(true);
  assert.deepEqual(sent.at(-1), {cmd:"frameTheme",dark:true});
- console.log("PASS desktop bridge · routing · reordered replies · errors · UTF-8 byte limit");
+ notifyCompletion([{status:"stopped"}]);
+ assert.equal(sent.length,5);
+ notifyCompletion([{status:"review",name:"private name",prompt:"private text"}]);
+ assert.deepEqual(sent.at(-1), {cmd:"taskNotice",english:false,failed:false,review:true});
+ deliver({event:"openTasks"});
+ assert.deepEqual(events,["mone-tasks"]);
+ console.log("PASS desktop bridge · private task notices · routing · reordered replies · errors · UTF-8 byte limit");
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

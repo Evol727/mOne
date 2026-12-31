@@ -18,6 +18,7 @@ pub(super) struct Prefs {
     theme: Theme,
     guided: bool,
     reduced: bool,
+    silent: bool,
 }
 impl Prefs {
     pub fn read(dir: Option<&Path>) -> Self {
@@ -41,6 +42,9 @@ impl Prefs {
         }
         if let Some(v) = msg.get("reduced") {
             next.reduced = v.as_bool().ok_or("Invalid motion")?;
+        }
+        if let Some(v) = msg.get("silent") {
+            next.silent = v.as_bool().ok_or("Invalid notification setting")?;
         }
         let dir = dir.ok_or(tr("Settings unavailable.", "设置目录不可用。"))?;
         settings::write_bytes(&dir.join("desktop-ui.json"), &serde_json::to_vec(&next)?)?;

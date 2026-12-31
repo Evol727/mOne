@@ -6,38 +6,46 @@
 
 Type “Add a search button to the mOne toolbar.” Studio finds matching local projects as you type. Check the path and let your coding assistant work in a copy. You can review the diff, try another approach or restore an earlier save.
 
-[简体中文](README.zh-CN.md) · [Windows installer](https://github.com/Evol727/mOne/releases/download/v0.4.0/mOne-v0.4.0-windows-x86_64-Setup.exe) · [Portable ZIP](https://github.com/Evol727/mOne/releases/download/v0.4.0/mOne-v0.4.0-windows-x86_64.zip) · [Linux x64](https://github.com/Evol727/mOne/releases/download/v0.4.0/mOne-v0.4.0-linux-x86_64.tar.gz) · [Release notes](https://github.com/Evol727/mOne/releases/tag/v0.4.0) · [Feedback](https://github.com/Evol727/mOne/issues)
+[简体中文](README.zh-CN.md) · [Windows installer](https://github.com/Evol727/mOne/releases/download/v0.5.0/mOne-v0.5.0-windows-x86_64-Setup.exe) · [Portable ZIP](https://github.com/Evol727/mOne/releases/download/v0.5.0/mOne-v0.5.0-windows-x86_64.zip) · [Linux x64](https://github.com/Evol727/mOne/releases/download/v0.5.0/mOne-v0.5.0-linux-x86_64.tar.gz) · [Release notes](https://github.com/Evol727/mOne/releases/tag/v0.5.0) · [Feedback](https://github.com/Evol727/mOne/issues)
 
-![mOne Studio on Windows](docs/desktop.png)
+![Reviewing two copies and resolving a file conflict in mOne](docs/review-v0.5.0.png)
 
-**Windows desktop** · Run the installer or extract the full ZIP and launch `desktop\mOne.Desktop.exe`. Keep the extracted folders together. Requires Microsoft Edge WebView2 Runtime and .NET Framework 4.6.2 or later. Keep existing `.fon` folders and settings. [Verify the download](https://github.com/Evol727/mOne/releases/download/v0.4.0/SHA256SUMS).
+**Windows desktop** · Run the installer or extract the full ZIP and launch `desktop\mOne.Desktop.exe`. Keep the extracted folders together. Requires Microsoft Edge WebView2 Runtime and .NET Framework 4.6.2 or later. Keep existing `.fon` folders and settings. [Verify the download](https://github.com/Evol727/mOne/releases/download/v0.5.0/SHA256SUMS).
 
 ## Start in Studio
 
 ### Project workbench (Windows)
 
-Open **Sample · Field Notes → Compare copies → Preview** to try two designs from one save. For your own work, search by name, path or task. Select a copy to assign an agent, open a team, run a check or review files. Multiple copies of one project can run concurrently. Stop them separately or switch back for the full conversation. Finish outstanding work before changing projects, starting a two-model competition or applying changes.
+Open a local folder or search by name, path or task. Select a copy to assign an agent, open a team, run a check or review files. Multiple copies of one project can run concurrently. Stop them separately or switch back for the full conversation. Finish outstanding work before changing projects, starting a two-model competition or applying changes.
 
 Create a copy from the current source, fork a copy including its pending changes, or restore a save in a new directory. A new agent can take over the same files. Choose whether to share previous messages. Compare two copies with a common base by their individual changes, direct diff or static web previews. Preview reads local HTML, CSS and images without running page scripts or starting a server. Applying changes still requires separate confirmation.
 
-Each open project in a Studio window runs up to four jobs at once. A team occupies one slot. Each comparison candidate occupies its own slot. Further jobs wait in submission order and recheck their copy before starting. Cancelling a queued job prevents dispatch. Offline lock clears the queue and signals running jobs to stop. Requests already sent cannot be recalled.
+**Review copies** · Select **Compare** on the workbench and choose two idle copies with the same base. Run **Check both** for separate local results and logs. The preview refreshes local HTML, styles and images with scripts and networking disabled.
 
-**Interrupted tasks** · Reopen the project and choose **View tasks**. Windows encrypts unfinished task records for the current user. Restore the original text to a draft, review partial edits, then choose agents, attachments and context again. Restarting never replays requests or approvals. Explicit stops clear the corresponding recovery records.
+Under **Merge**, expand a file to inspect both changes. Unique and identical changes are selected by default. Resolve differing edits to the same file by choosing a side or the original. Skip unwanted additions. Both inputs are checked again before the new copy is created. **Undo merge** archives the most recent unchanged merge in the current project session before writeback. The original project and both inputs stay intact.
+
+Open **Tasks** in the top bar for the latest task or outstanding edits in each copy. Filter running, queued or review-ready work. Select a row to open its progress or changes. Other pages stay available during a run, including read-only access to previous conversations. When mOne is in the background, Windows can show a status-only notification. Turn this off in **Settings**.
+
+Use **Add note** to send instructions to a pending team step. If no step is waiting, save the text as a follow-up draft for that copy. Drafts last while the project is open and need your confirmation before sending.
+
+Each open project in a Studio window runs up to four jobs at once. A team occupies one slot. Each comparison candidate occupies its own slot. Further jobs show their queue position, wait in submission order and recheck their copy before starting. Cancelling a queued job prevents dispatch. Offline lock clears the queue and signals running jobs to stop. Requests already sent cannot be recalled.
+
+**Interrupted tasks** · Reopen the project and choose **Tasks → Interrupted tasks** or **View tasks** on the workbench. Windows encrypts unfinished task records for the current user. Restore the original text to a draft, review partial edits, then choose agents, attachments and context again. Restarting never replays requests or approvals. Explicit stops clear the corresponding recovery records.
 
 **Agent plugins** · In **Agent manager → Connections → Plugins & adapters**, inspect the version, roles and program digest before enabling a plugin. Try the [review-only example](docs/agents/New-DiffReview.ps1). Plugins run with your Windows account's permissions.
 
 ### First task
 
-1. Type a task, then select a matching project or open a folder in the sidebar. Pin favorites for quick access.
+1. Type a task, then select a matching project or open a folder from Projects. Pin favorites for quick access.
 2. Open **Agents → Models & API** to choose ChatGPT or connect a model. Enter the base URL and key. **Find models** fills a blank ID for a single result or shows a searchable list. Manual entry is also available.
 3. Click the blue arrow to review the project, program, model, permissions and request. Approve one turn. Review changes in the copy before choosing whether to apply them, refine the work or restore a save.
-4. Try the **Settings → Lab** demo without an account. Use the top right control to lock offline until restart. Settings at the bottom of the sidebar includes the language picker.
+4. Use the top right control to lock offline until restart. Choose your language in Settings at the top right.
 
 ### Windows desktop and conversations
 
 Run the setup executable to install for the current user. Each install creates a new folder under `%LOCALAPPDATA%\Programs\mOne` and preserves existing shortcuts. To uninstall, exit the app and remove that version’s folder and shortcuts. Project files, settings and history remain. The desktop requires WebView2 and .NET Framework 4.6.2 or newer.
 
-Use **Quick start** for the offline team demo, local agent detection and model setup. Reopen it from Settings. Choose a light, dark or system theme and reduce motion under Appearance. Press **Ctrl + K** to search pages. Drag the panel grip to resize or double-click to reset it.
+Use **Quick start** for local agent detection and model setup. Reopen it from Settings. Choose a light, dark or system theme and reduce motion under Appearance. Press **Ctrl + K** to search pages. Use the top bar to switch pages. In Projects and History, press **Ctrl + F** to search and **Esc** to clear the search or return to the workbench.
 
 The Windows x64 package includes [OpenCode 2.6.7](https://github.com/anomalyco/opencode) under the [MIT license](docs/OpenCode-MIT.md). Keep the `desktop` and `opencode` folders together. In **Models & API → Connect a model**, select Chat Completions, Responses or Messages and enter your provider URL, API key and model ID. Choose a model with streaming and tool support. No ChatGPT account or separate Codex, OpenCode or Node.js installation is required. Local Codex remains available in **Run mode**.
 
@@ -46,15 +54,13 @@ OpenCode runs outside the mOne sandbox in a temporary checkout with file and sea
 Open **Activity** on the selected copy to work with conversations.
 
 - Reply below the latest message. Shift + Enter adds a line. Copy a reply or a code block, or edit an earlier prompt. Review the exact outgoing request before approving each turn.
-- Use the clock in the sidebar to search, start, switch or delete conversations. Reopening a project shows its most recently updated conversation. Conversations share the current working copy. After reopening or switching conversations or models, previous messages are excluded by default. You can include up to six recent pairs within 8,000 characters.
+- Use Conversations in the top bar to search, start, switch or delete conversations. Reopening a project shows its most recently updated conversation. Conversations share the current working copy. After reopening or switching conversations or models, previous messages are excluded by default. You can include up to six recent pairs within 8,000 characters.
 - With a model selected, use the paperclip or drop up to five UTF-8 text or source files (32 KiB combined). Click a name to preview the contents or × to remove it. Approval sends the names and full text for this turn. Images, PDFs and Office documents are unsupported.
 - Watch live events and elapsed time or stop work. Expand steps, checks and changes after completion. Applying changes still needs separate approval.
 
-Windows protects local history with your account under the settings folder, retaining up to 20 conversations per project, 30 turns per conversation and 2 MiB per project. It stores prompts, replies, attachment names and step labels. Replies can quote file contents. If saving fails, changes to history last only while the project stays open. Lab history is temporary.
+Windows protects local history with your account under the settings folder, retaining up to 20 conversations per project, 30 turns per conversation and 2 MiB per project. It stores prompts, replies, attachment names and step labels. Replies can quote file contents. If saving fails, changes to history last only while the project stays open.
 
 ### Compare two models (Windows)
-
-Open **Settings → Lab → Try a comparison** for an offline shipping example. Two scripts edit the same rule in separate copies. See which handles an order of exactly 50 and inspect the source checks. The demo uses no model credits.
 
 1. Open a project in bundled OpenCode or local Codex mode and click **Compare** below the composer. Choose two configured models, or ChatGPT login and one custom model.
 2. Enter one shared task. Review both destinations, text attachments and optional conversation history. Each side gets one agent turn and may make several billable requests.
@@ -68,7 +74,7 @@ Both copies remain available after you leave the comparison. Run `mOne list` in 
 
 The conversation records individual replies, handoffs and checks. Pause a waiting member or add a note to their next step in this pass. This cannot recall a dispatched request. Full teams can opt into one or two repair passes. Explicit change requests go back to the builder, then checks and all independent reviews run again. Incomplete or unclear reviews, unchanged repairs and the selected limit stop retries. The confirmation shows the maximum number of agent turns. Applying changes always requires separate confirmation.
 
-Try **Settings → Lab → Try a team** for a scripted offline example. Open **Agents → Members** or **Team** and check the agents to include. Choose **Assign roles** to review the assignments and select skills. Each selected agent must have a role. Selections last for the current window and are scoped to the project. Each role may use bundled OpenCode or local Codex with a different model, the same model in separate turns, or a trusted external adapter.
+Open **Agents → Members** or **Team** and check the agents to include. Choose **Assign roles** to review the assignments and select skills. Each selected agent must have a role. Selections last for the current window and are scoped to the project. Each role may use bundled OpenCode or local Codex with a different model, the same model in separate turns, or a trusted external adapter.
 
 The planner hands off its findings to the builder. Only the builder can import changes. After offline checks, the reviewer sees the plan, implementation summary, check status and full pending diff, including earlier edits. **Review only** runs checks and review alone. A review recommendation never applies changes. Confirm writeback separately. Each additional reviewer gets an independent turn with the same diff. A full run includes planning, implementation and one turn per reviewer. Each turn can make multiple billable requests.
 
@@ -204,7 +210,7 @@ mOne --sandbox compare --json A B -- grep hello result.txt
 - Windows PowerShell can report `C:\` as its location in an AppContainer. Use `[Environment]::CurrentDirectory` for the process working directory and `[IO.File]::ReadAllText('filename')` to read a file relative to it.
 - Isolation covers `run`, `agent`, `compare`, dashboard checks and assistant launches. Setup failures stop execution. Tools run offline with closed stdin and a minimal environment including `FON_TASK`, `FON_BASE` and, for assistants, `FON_SAVE`. Tools requiring login, interactive input, network or host caches may fail.
 - Each command gets a temporary checkout. mOne imports a patch into the selected copy only after a successful exit and validation. Failure, cancellation, links, reserved paths or a conflicting workspace edit stop import. Applying changes to the original is separate.
-- **Protected paths** include `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc`, credential files and common key extensions such as `.pem`, `.key` and `.pfx`, even when tracked. See the [case-insensitive name rules](https://github.com/Evol727/mOne/blob/v0.4.0/src/protection.rs). The checkout also excludes `.git` and new ignored files. Returning protected files or changing any `.gitignore` or `.gitattributes` rejects the entire patch. Git filter attributes and rule files totaling over 8 MiB are unsupported.
+- **Protected paths** include `.env`, `.env.*`, `.ssh`, `.aws`, `.npmrc`, credential files and common key extensions such as `.pem`, `.key` and `.pfx`, even when tracked. See the [case-insensitive name rules](https://github.com/Evol727/mOne/blob/v0.5.0/src/protection.rs). The checkout also excludes `.git` and new ignored files. Returning protected files or changing any `.gitignore` or `.gitattributes` rejects the entire patch. Git filter attributes and rule files totaling over 8 MiB are unsupported.
 - **Each sandbox command gets 300 seconds** from launch. Use `--timeout 60` before the subcommand to enable isolation and set a limit, or set `FON_TIMEOUT_SECS` for sandbox sessions. Values must be whole seconds from 1 to 86400. The flag takes precedence. Timeout stops the command, discards edits and returns 124. Comparisons record 124 for that row and continue. Host commands and Git preparation are outside this timer.
 - Protection matches names only. Secrets embedded in other files or passed as arguments can still reach a command. Local copies, saves and diffs can contain sensitive files. Keep credentials out of the project. Abruptly killing mOne may leave a temporary checkout on disk.
 - Use trusted repositories, Git configuration and system tools. mOne runs its own Git operations on the host. System resources accessible to applications may remain visible. There are no comprehensive CPU, memory or disk quotas. Sandbox output is text capped at 64 KiB per stream. The sandboxed demo checks source text only.

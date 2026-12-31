@@ -105,6 +105,8 @@ async function reopen(){
   assert.deepEqual(items.map(r=>r.started),[true,true,true,true,false]);
   assert.deepEqual(items.map(r=>r.step?.[0]),["build","build","build","build",undefined]);
   assert.equal(await p.evaluate(()=>state.background),0);
+  await click("tasks");
+  assert.match(await p.innerText("#panel [data-act=boardQueue]"),/中断任务 · 5/);
   await click("boardQueue");await click("boardInspect",'[data-value="'+items[4].id+'"]');
   assert.equal(await p.innerText("#interruptedPrompt"),"recover-E");
   await click("boardRecover");
@@ -113,7 +115,11 @@ async function reopen(){
   assert.equal(calls,0);
   await click("boardQueue");await click("boardInspect");await click("boardClearEntry");await click("boardForget");
   assert.equal(await p.evaluate(()=>state.task.recovery.items.length),4);
-  await click("hide");
+  await click("pageBack");
+  assert.equal(await p.evaluate(()=>section),"tasks");
+  assert.match(await p.innerText("#panel [data-act=boardQueue]"),/中断任务 · 4/);
+  await click("home");
+  assert(await p.evaluate(()=>panel.hidden&&draft==="recover-E"));
   console.log("PASS forced exit · 4 interrupted · 1 queued · draft restored · no replay · dismiss");
   const work=await p.evaluate(()=>state.task.work);
   fs.writeFileSync(path.join(work,"note.txt"),"changed   \n");

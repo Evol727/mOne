@@ -145,7 +145,7 @@ fn parents(root: &Path, name: &str, create: bool) -> Result<bool> {
     }
     Ok(true)
 }
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Blob {
     data: Vec<u8>,
     exec: bool,
@@ -373,7 +373,15 @@ impl Tree {
         }
         Ok(())
     }
-    fn changed<'a>(&'a self, to: &'a Self) -> BTreeSet<&'a str> {
+    #[cfg(windows)]
+    pub(crate) fn take_change(&mut self, from: &Self, path: &str) {
+        if let Some(blob) = from.0.get(path) {
+            self.0.insert(path.to_owned(), blob.clone());
+        } else {
+            self.0.remove(path);
+        }
+    }
+    pub(crate) fn changed<'a>(&'a self, to: &'a Self) -> BTreeSet<&'a str> {
         self.0
             .keys()
             .chain(to.0.keys())

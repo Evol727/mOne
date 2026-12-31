@@ -152,7 +152,8 @@ fn race_delta_excludes_changes_already_in_the_save() {
 fn race_scripted_demo_requires_a_second_approval_for_writeback() {
     let root = create_temp_project("compare-demo").unwrap();
     let mut ui = workspace(&root);
-    let plan = ui.handle(&json!({"cmd":"raceDemo","revision":0})).unwrap();
+    ui.plan_race(true, &json!({"revision":0})).unwrap();
+    let plan = ui.changed_state();
     let demo = PathBuf::from(plan["task"]["root"].as_str().unwrap());
     let source = demo.join("src/lib.rs");
     ui.handle(&json!({"cmd":"raceStart","revision":ui.revision}))

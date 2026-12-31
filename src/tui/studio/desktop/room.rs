@@ -61,9 +61,17 @@ impl Room {
         })))
     }
     pub fn snapshot(&self, offset: usize) -> Value {
+        self.view(Some(offset))
+    }
+    /// Parked copies expose step controls, never their conversation text.
+    pub fn controls(&self) -> Value {
+        self.view(None)
+    }
+    fn view(&self, offset: Option<usize>) -> Value {
         let Ok(s) = self.0.lock() else {
             return Value::Null;
         };
+        let offset = offset.unwrap_or(s.messages.len());
         let start = if offset <= s.messages.len() {
             offset
         } else {
@@ -121,7 +129,7 @@ impl Room {
             .into());
         }
         let slot = &mut s.slots[i];
-        let target = format!("@{} · {}", slot.name, slot.role);
+        let target = format!("${} · {}", slot.name, slot.role);
         slot.notes.push(text.to_owned());
         s.sent += 1;
         s.push("user", "", &target, text);

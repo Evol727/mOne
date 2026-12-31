@@ -25,6 +25,7 @@ impl Workspace {
             .history
             .items
             .iter()
+            .filter(|p| !super::projects::legacy_sample(&p.path))
             .map(|p| {
                 json!({
                     "label": p.label, "path": p.path, "favorite": p.favorite, "copy": p.selected,
@@ -78,6 +79,7 @@ impl Workspace {
             "log": outcome.map(|o| &o.log),
             "blocked": d.blocked,
             "canRestore": d.save.is_some(),
+            "canUndoMerge": self.board.can_undo_merge(d),
             "canRefine": d.can_refine(),
         });
         if let Some(job) = &d.job {

@@ -6,21 +6,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mOne</title>
 <style>/*STYLE*/</style>
+<style>/*BOARD*/</style>
+<style>/*PAGES*/</style>
+<style>/*TASKS*/</style>
+<style>/*REVIEW*/</style>
 </head>
 <body>
 <div id="workspace">
-  <aside>
-    <img alt="mOne" draggable="false" class="brand" src="data:image/png;base64,__LOGO__">
+  <aside role="banner">
+    <div class="brand"><img alt="" draggable="false" src="data:image/png;base64,__LOGO__"><strong>mOne</strong></div>
     <nav id="rail"></nav>
-    <div id="navMark" aria-hidden="true"></div>
+    <div id="status"></div>
     <nav id="bottom"></nav>
   </aside>
   <div id="stage">
-    <header><div id="location"></div><div id="status"></div></header>
     <main id="main"></main>
   </div>
-  <div id="shade" hidden></div>
-  <section id="panel" hidden></section>
+  <section id="panel" role="main" hidden inert aria-labelledby="panelTitle"></section>
 </div>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
@@ -34,6 +36,8 @@
 <script>/*TEAM*/</script>
 <script>/*AGENTS*/</script>
 <script>/*BOARD*/</script>
+<script>/*REVIEW*/</script>
 <script>/*PANELS*/</script>
+<script>/*TASKS*/</script>
 <script>/*APP*/</script>
 </body></html>

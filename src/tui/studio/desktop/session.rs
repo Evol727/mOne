@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 pub(super) struct RunProgress {
     pub(super) elapsed: u64,
     pub(super) stopping: bool,
-    queued: bool,
+    queue_position: Option<usize>,
 }
 
 impl RunProgress {
@@ -17,14 +17,15 @@ impl RunProgress {
         Self {
             elapsed: job.elapsed().as_millis() as u64,
             stopping: job.stopping(),
-            queued: job.queued(),
+            queue_position: job.queue_position(),
         }
     }
 
     pub(super) fn attach(self, mut fields: Value) -> Value {
         fields["elapsed"] = self.elapsed.into();
         fields["stopping"] = self.stopping.into();
-        fields["queued"] = self.queued.into();
+        fields["queued"] = self.queue_position.is_some().into();
+        fields["queuePosition"] = self.queue_position.into();
         fields
     }
 
@@ -61,21 +62,31 @@ impl RunProgress {
 
 impl Workspace {
     pub(super) fn poll(&mut self, msg: &Value) -> Result<Value> {
+        let current = self.advance_current(msg, &mut Vec::new())?;
+        Ok(current.unwrap_or_else(|| self.state()))
+    }
+
+    pub(super) fn advance_current(
+        &mut self,
+        msg: &Value,
+        done: &mut Vec<Value>,
+    ) -> Result<Option<Value>> {
         if let Some(d) = &mut self.desk {
             if let Some(progress) = RunProgress::poll(d) {
                 if d.job.is_some() {
                     // Avoid resending the conversation and diff on every tick.
                     let offset = msg["offset"].as_u64().unwrap_or(0) as usize;
-                    return Ok(progress.attach(json!({
+                    return Ok(Some(progress.attach(json!({
                         "progress":d.events,
                         "room":self.room.as_ref().map(|r|r.snapshot(offset))
-                    })));
+                    }))));
                 }
+                done.push(super::board::completion(d, progress.stopping));
                 progress.archive(d, &mut self.chats, self.room.take(), None);
                 self.sync_agent()?;
             }
         }
-        Ok(self.state())
+        Ok(None)
     }
 
     pub(super) fn lock_offline(&mut self) -> Result<()> {
@@ -105,16 +116,19 @@ impl Workspace {
     }
 
     pub(super) fn control_room(&self, msg: &Value) -> Result<Value> {
-        if msg["revision"] != self.revision
-            || self
-                .desk
-                .as_ref()
-                .and_then(|d| d.job.as_ref())
-                .is_none_or(|j| j.stopping() || j.done())
-        {
-            return Err(tr("This run has ended.", "本轮已结束。").into());
+        let ended = || tr("This run has ended.", "本轮已结束。");
+        if msg["revision"] != self.revision {
+            return Err(ended().into());
         }
-        self.room.as_ref().ok_or("Not a team run")?.control(msg)?;
+        let d = self.desk.as_ref().ok_or_else(ended)?;
+        let room = match msg.get("copyId") {
+            Some(key) if key != &super::board::desk_id(d) => {
+                self.board.active_room(key.as_str().ok_or_else(ended)?)
+            }
+            _ if d.job.as_ref().is_some_and(|j| !j.stopping() && !j.done()) => self.room.as_ref(),
+            _ => None,
+        };
+        room.ok_or_else(ended)?.control(msg)?;
         Ok(Value::Null)
     }
 

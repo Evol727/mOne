@@ -112,25 +112,24 @@ function previewFile(index){
 }
 
 function composer(compact){
- const d=state.task,local=state.mode==="inspect"||d?.demo,name=d?.demo?t("包邮规则演示","Shipping demo"):d?.label||t("选择项目","Choose project");
+ const d=state.task,local=state.mode==="inspect";
  const hint=t("添加文本文件，也可拖入 · 最多 5 个，合计 32 KiB","Add or drop up to 5 text files, 32 KiB total");
  return `<div class="composer ${compact?"compact":""}" data-drop="${t("松开以添加文本文件","Drop text files here")}">
  <div class="attachments" id="files"></div>
  <textarea id="prompt" rows="${compact?1:2}" aria-label="${t("需求","Task")}" spellcheck="false" maxlength="8000" ${local&&d?"readonly":""} placeholder="${esc(local?t("搜索项目…","Find project…"):compact?t("继续对话…","Follow up…"):t("输入任务…","Describe task…"))}"></textarea>
  <div class="bar">
  ${local?"":`<input type="file" multiple hidden id="upload" aria-label="${hint}">${square("attach","attach",hint)}`}
- <button class="tool project ${d?"linked":""}" data-act="folder" title="${esc(d?.root||name)}">${icon("folder",17)}<span class="ellipsis" id="projectLabel">${esc(name)}</span>${icon("down",13)}</button>
- <button class="tool" data-act="${local||state.mode==="isolated"?"compass":"models"}" ${d?.demo?"disabled":""}>${icon("models",17)}<span class="ellipsis">${esc(label())}</span>${icon("down",13)}</button>
- ${d&&!d.demo&&state.online?`<button class="mention" data-act="teamAssign" title="${t("单独指派","Assign task")}" aria-label="${t("单独指派","Assign task")}">@</button>`:""}
- ${d?.demo?"":`<button class="race-entry" data-act="raceSetup" title="${t("多模型竞赛","Compare two models")}" aria-label="${t("多模型竞赛","Compare two models")}">${icon("race",17)}<span>${t("双方案","Compare")}</span></button>
- <button class="race-entry" data-act="teamHub" title="${t("团队协作与记忆","Team & memory")}" aria-label="${t("团队协作与记忆","Team & memory")}">${icon("team",17)}<span>${t("协作","Team")}</span></button>`}
+ <button class="tool" data-act="${local||state.mode==="isolated"?"compass":"models"}">${icon("models",17)}<span class="ellipsis">${esc(label())}</span>${icon("down",13)}</button>
+ ${d&&state.online?`<button class="mention" data-act="teamAssign" title="${t("单独指派","Assign task")}" aria-label="${t("单独指派","Assign task")}">@</button>`:""}
+ <button class="race-entry" data-act="raceSetup" title="${t("多模型竞赛","Compare two models")}" aria-label="${t("多模型竞赛","Compare two models")}">${icon("race",17)}<span>${t("双方案","Compare")}</span></button>
+ <button class="race-entry" data-act="teamHub" title="${t("团队协作与记忆","Team & memory")}" aria-label="${t("团队协作与记忆","Team & memory")}">${icon("team",17)}<span>${t("协作","Team")}</span></button>
  <button class="send" data-act="send" aria-label="${t("下一步","Continue")}" title="${local?t("开始本地检查","Check copy"):t("核对任务","Review task")}">${icon("up",23)}</button>
  </div></div>`;
 }
 function bindComposer(){
  const area=$("#prompt"),d=state.task;
  if(!area)return;
- area.value=d?.demo?(d.patch?t("补充零元订单测试。","Add a test for an empty order."):t("检查满 50 元是否包邮。","Check free shipping at 50.")):area.readOnly?t("检查当前副本。","Run local checks."):draft;
+ area.value=area.readOnly?t("检查当前副本。","Run local checks."):draft;
  area.oninput=()=>{draft=area.value;resize();suggest()};
  area.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$("#main .send").click()}};
  const autosize=CSS.supports("field-sizing","content");
@@ -155,22 +154,46 @@ function duration(ms){
  const s=Math.floor(ms/1000);
  return s<60?s+t(" 秒","s"):Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 }
+async function readConversation(index){
+ const turns=await boardRpc("readChat",{index});
+ modal(t("会话记录","Conversation"),`<div class="archive-preview">${turns.map(message).join("")}</div>`,"close",t("关闭","Close"));
+ dialog.querySelectorAll(".message-tools,.actions").forEach(el=>el.remove());
+}
 function historyPanel(){
- const d=state.task;
+ const d=state.task,title=t("历史会话","Conversations");
  if(!d){
-  drawer("history",t("历史会话","Conversations"),`<p class="hint">${t("选择项目，查看它的本机会话。","Choose a project to see its local conversations.")}</p>${state.projects.map(p=>line("open",p.label,p.path,"folder",false,p.path)).join("")}${line("folder",t("选择其他项目","Other projects"),"","plus")}`);
+  openPage("history",title,`<div class="index-heading">${t("按项目查看","Browse by project")}</div>
+   ${state.projects.map(p=>line("historyOpen",p.label,p.path,"folder",false,p.path)).join("")||`<div class="empty-index">${icon("history",32)}${t("打开项目后可查看会话","Open a project to view its conversations")}</div>`}`,
+   button("folder",t("选择项目","Choose project"),"folder","secondary"));
   return;
  }
  const c=d.chat;
- drawer("history",t("历史会话","Conversations"),`${crumb(d)}
- ${button("newChat",t("新建会话","New conversation"),"plus","primary full")}
- <p class="sub tiny pad">${d.demo?t("演示会话仅在当前临时项目中可见。","Demo conversations are temporary."):c.temporary?t("无法保存会话，当前更改仅本次打开有效。","Storage unavailable. Changes last only until you close this project."):t("当前 Windows 账户加密保存，最多 20 个会话。切换会话会保留当前副本。","Protected by your Windows account. Switching conversations keeps the current copy.")}</p>
- <input id="chatSearch" placeholder="${t("搜索会话标题","Search titles")}"><div id="chatList" class="list pad"></div>`,true);
+ openPage("history",title,`${searchRow("chatSearch",t("搜索会话标题","Find a conversation"))}
+  <div class="index-heading">${icon("project",16)}<bdi class="ellipsis" title="${esc(d.root)}">${esc(d.label)}</bdi>
+   <span id="sessionCount"></span></div>
+  <div id="chatList"></div>
+  ${c.temporary?`<p class="hint warn">${t("无法保存会话，当前更改仅本次打开有效。","Storage unavailable. Changes last only until you close this project.")}</p>`:""}`,
+  taskLive()?button("tasks",t("查看任务","View tasks"),"tasks","secondary"):button("newChat",t("新建会话","New conversation"),"plus","primary"));
+ const input=$("#chatSearch"),list=$("#chatList");
  const filter=()=>{
-  const q=$("#chatSearch").value.trim().toLowerCase();
-  $("#chatList").innerHTML=c.sessions.map((s,i)=>!s.title.toLowerCase().includes(q)?"":`<div class="pair">${line("selectChat",s.title,s.copy+" · "+stamp(s.at)+" · "+s.count+t(" 轮"," turns"),"chat",c.selected===i,i)}${square("deleteChat","trash",t("删除会话","Delete conversation"),`data-value="${i}"`)}</div>`).join("")||`<p class="hint">${t("没有匹配的会话","No conversations found")}</p>`;
+  const q=input.value.trim().toLowerCase();
+  const rows=c.sessions.flatMap((session,i)=>{
+   if((limitedIndex()&&session.copy!==d.copy)||!session.title.toLowerCase().includes(q))return [];
+   const active=c.selected===i;
+   return [`<div class="index-row">
+    <button class="index-link" data-act="selectChat" data-value="${i}" title="${esc(session.title)}" ${active?'aria-current="true"':""}>
+     ${icon("chat",20)}<span class="index-label"><b class="ellipsis">${esc(session.title)}</b>
+     <span>${session.count}${t(" 轮"," turns")}</span></span>
+     <span class="index-info">${icon("branch",15)}<span class="ellipsis">${esc(copyTitle(session.copy))}</span></span>
+     <time>${stamp(session.at)}</time>
+    </button>
+    ${taskLive()?"":square("deleteChat","trash",t("删除会话","Delete conversation"),`data-value="${i}"`)}
+   </div>`];
+  });
+  $("#sessionCount").textContent=rows.length+t(" 个会话"," chats");
+  list.innerHTML=rows.join("")||`<div class="empty-index">${icon("history",32)}${q?t("没有匹配的会话","No matches"):limitedIndex()?t("当前副本暂无会话","No chats for this copy"):t("暂无会话","No conversations yet")}</div>`;
  };
- $("#chatSearch").oninput=filter;filter();
+ bindIndex(input,list,filter,()=>list.querySelector(".index-link")?.click());
 }
 
 function steps(events,live){
@@ -208,13 +231,13 @@ function message(turn,i){
  ${turn.messages?.length&&turn.answer?`<details class="trace"><summary>${t("本轮汇总","Run summary")}</summary><div class="answer">${markdown(turn.answer)}</div></details>`:`<div class="answer">${turn.answer?markdown(turn.answer):esc(status[turn.status])}</div>`}
  <div class="message-tools">${turn.answer?button("copyReply",t("复制回复","Copy reply"),"copy","micro",`data-value="${i}"`):""}
  ${turn.online?button("reuse",t("重新编辑","Edit prompt"),"edit","micro",`data-value="${i}"`):""}
- ${turn.answer&&!state.task.demo?button("teamRemember",t("存为记忆","Save note"),"book","micro",`data-value="${i}"`)+button("teamLearn",t("存为技能","Save skill"),"code","micro",`data-value="${i}"`):""}</div>`}
+ ${turn.answer?button("teamRemember",t("存为记忆","Save note"),"book","micro",`data-value="${i}"`)+button("teamLearn",t("存为技能","Save skill"),"code","micro",`data-value="${i}"`):""}</div>`}
  </article>`;
 }
 
 function fileReview(d){
  if(d.page==="Applied")return `<div class="hint good">${t("已写回项目，副本和存档已保留。","Applied to project. Copies and saves are kept.")}</div>
- <div class="actions">${button("new",t("返回首页","Home"),"home")}${d.demo?"":button("refine",t("继续工作","Continue"),"next","primary")}</div>`;
+ <div class="actions">${button("new",t("返回首页","Home"),"home")}${button("refine",t("继续工作","Continue"),"next","primary")}</div>`;
  const patch=d.patch&&!d.blocked;
  const count=patch?(d.patch.match(/^diff --git /gm)||[]).length:0;
  return `${d.notice?`<p class="hint break">${esc(d.notice)}</p>`:""}
@@ -225,17 +248,16 @@ function fileReview(d){
  ${d.canRestore?button("restore",t("恢复存档","Restore"),"undo","quiet"):""}
  ${patch?button("apply",t("写回项目","Apply changes"),"check","primary"):""}</div>`:""}`;
 }
-function conversation(){
- const d=state.task,c=d.chat,live=d.page==="Running",local=d.demo||state.mode==="inspect";
+function conversation(work){
+ const d=state.task,c=d.chat,live=d.page==="Running",local=state.mode==="inspect";
  const editable=d.page==="Write"||d.page==="Results"&&d.canRefine;
  const context=!local&&c.context?`<label class="row"><input id="context" type="checkbox" ${c.include?"checked":""}>${t("附带最近 ","Include last ")}${c.context}${t(" 轮对话"," turns")}</label>`:"";
- main.innerHTML=`<section class="thread"><div class="messages">
- <div class="thread-head between">${d.demo?crumb(d):button("boardHome",t("工作台","Workbench")+" · "+d.copy,"back","quiet")}${button("history",t("历史会话","Conversations"),"history","micro")}</div>
+ work.insertAdjacentHTML("beforeend",`<section class="thread"><div class="messages">
  ${c.turns.map(message).join("")}
  ${live?message(c.pending):fileReview(d)}
  ${c.temporary?`<p class="hint warn">${t("无法保存会话，当前更改仅本次打开有效。","Cannot save conversations. Changes are temporary.")}</p>`:""}
  </div></section>
- <div class="dock">${live?state.room?roomDock():`<div class="between"><span class="sub">${t("正在副本中工作","Working in the copy")}</span>${button("stop",t("停止任务","Stop task"),"stop","danger")}</div>`:editable?context+composer(true):""}</div>`;
+ <div class="dock">${live?state.room?roomDock():taskControls():editable?context+composer(true):""}</div>`);
  if(live)running();else bindComposer();
  const thread=$(".thread"), latest=thread.querySelector(".turn:last-of-type");
  const anchor=latest?.querySelector(".question").offsetHeight>thread.clientHeight/3?latest.querySelector(".byline"):latest;
@@ -244,40 +266,23 @@ function conversation(){
 }
 function running(){
  const d=state.task, progress=$("#progress");
- if(!progress){conversation();return}
+ if(!progress)return;
  const thread=$(".thread"), nearEnd=!!thread&&thread.scrollHeight-thread.scrollTop-thread.clientHeight<24;
  const changed=updateTimeline(progress,d.events,true);
  const changedRoom=syncRoom();
  if(changed||changedRoom){
   updateTeamSteps(d.chat.pending,d.events);
-  if(onBoard()&&boardItem())redrawRow(boardItem());
+  if($("#copyList")&&boardItem())redrawRow(boardItem());
   if(nearEnd)thread.scrollTop=thread.scrollHeight;
  }
  if(!state.room)$("#activity").textContent=d.stopping?t("正在停止…","Stopping…"):d.queued?t("排队中","Queued"):onBoard()&&d.events.length?d.events.at(-1)[1]:t("执行进度","Live progress");
  $("#elapsed").textContent=duration(d.elapsed);
  $('[data-act="stop"]').disabled=!!d.stopping;
- clearTimeout(pollTimer);
- pollTimer=setTimeout(async()=>{
-  try{
-   const response=await rpc("poll",{offset:state.room?.messages.length||0});
-   if(d!==state.task||!progress.isConnected)return;
-   if(response.progress){
-    if(response.room){
-     const r=response.room;
-     r.messages=[...(state.room?.messages.slice(0,r.offset)||[]),...r.messages];
-     state.room=r;
-    }
-    const statusChanged=d.queued!==response.queued||d.stopping!==response.stopping;
-    d.events=response.progress;d.elapsed=response.elapsed;d.stopping=response.stopping;d.queued=response.queued;
-    if(statusChanged&&onBoard()&&boardItem())redrawRow(boardItem());
-    running();
-   }else{
-    if($("#roomNote")&&dialog.open){$("#dangerMessage").textContent=t("本轮已结束，消息未发送。","This run ended. Note not sent.");$("#dangerMessage").hidden=false;dialog.querySelector("[data-act=roomPost]").disabled=true}
-    const scroll=thread?.scrollTop||0,follow=!thread||thread.scrollHeight-scroll-thread.clientHeight<32;
-    state=response;render();if(!follow&&$(".thread"))$(".thread").scrollTop=scroll;
-   }
-  }catch(err){if(d===state.task&&progress.isConnected)fail(err)}
- },250);
+ const add=main.querySelector("[data-act=taskAdd]");
+ if(add){
+  add.hidden=!!state.room?.members.some(member=>member.pending);
+  add.disabled=!!d.stopping;
+ }
 }
 
 async function send(){
@@ -290,7 +295,7 @@ async function send(){
    if(hit.nameOnly)draft="";
    await openProject(hit.path);return;
  }
- if(text.startsWith("@")&&!state.task.demo&&state.online){
+ if(text.startsWith("@")&&state.online){
   library=await rpc("teamInfo");
   const targets=agentChoices("build").filter(([,label])=>text==="@"+label.split(" · ")[0]||text.startsWith("@"+label.split(" · ")[0]+" "));
   if(targets.length===1){
@@ -299,7 +304,7 @@ async function send(){
   }
   if(targets.length>1||text==="@"){teamSetup(false,true);return}
  }
- const local=state.task.demo||state.mode==="inspect";
+ const local=state.mode==="inspect";
  if(!local&&!text){$("#prompt")?.focus();toast(t("请先输入需求","Describe your task first"));return}
  if(!local&&state.mode==="opencode"&&!current()){editModel();return}
  if(!local&&modelMode()&&current()&&!current().ready){editModel(state.selected);return}
@@ -319,6 +324,7 @@ async function selectConversation(next) {
  render();
 }
 const chatActions = {
+ async historyOpen(value){await openProject(value);historyPanel()},
  attach: () => $("#upload").click(),
  removeFile(value) { attachments.splice(Number(value),1); redrawFiles(); },
  previewFile: value => previewFile(Number(value)),

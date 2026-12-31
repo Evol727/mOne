@@ -198,12 +198,22 @@ impl Chats {
         });
         self.include = false;
     }
-    pub(super) fn card(&self, id: &str) -> Option<Value> {
-        self.pending
+    // Keep the last assigned agent on the workbench, even when a newer
+    // local check is the latest task for this copy.
+    pub(super) fn cards(&self, id: &str) -> (Option<Value>, Option<Value>) {
+        let mut turns = self
+            .pending
             .iter()
             .chain(self.threads.iter().flat_map(|v| v.iter().rev()))
-            .find(|turn| turn.copy_id == id && turn.online)
-            .map(Turn::card)
+            .filter(|turn| turn.copy_id == id);
+        match turns.next() {
+            Some(turn) if turn.online => (Some(turn.card()), None),
+            Some(check) => (
+                turns.find(|turn| turn.online).map(Turn::card),
+                Some(check.card()),
+            ),
+            None => (None, None),
+        }
     }
     pub fn load(dir: Option<&Path>, root: &Path) -> Self {
         match dir.and_then(|dir| Store::load(dir, root).ok().map(|data| (dir, data))) {
@@ -291,6 +301,13 @@ impl Chats {
         json!({"sessions":list,"selected":self.selected,"turns":self.active(),
                "pending":self.pending,"temporary":self.temporary,
                "context":count,"include":self.include && count > 0})
+    }
+
+    pub(super) fn read_thread(&self, msg: &Value) -> Result<Value> {
+        let index = msg["index"].as_u64().ok_or("Unknown conversation")? as usize;
+        Ok(json!(
+            self.threads.get(index).ok_or("Unknown conversation")?
+        ))
     }
 
     pub fn select(&mut self, index: Option<usize>, delete: bool) -> Result<()> {

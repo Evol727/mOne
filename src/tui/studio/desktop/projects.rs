@@ -13,6 +13,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// Earlier builds registered temporary Field Notes folders as ordinary projects.
+// Hide only that generated path layout. Leave history and files intact.
+pub(super) fn legacy_sample(path: &Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    if parent.parent() != Some(env::temp_dir().as_path())
+        || !matches!(
+            path.file_name().and_then(|s| s.to_str()),
+            Some("示例 · 山野手记" | "Sample · Field Notes")
+        )
+    {
+        return false;
+    }
+    let Some(id) = parent
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("mOne-workbench-"))
+    else {
+        return false;
+    };
+    let (timestamp, suffix) = id.split_once('.').unwrap_or((id, "0"));
+    timestamp.parse::<u128>().is_ok() && suffix.parse::<u8>().is_ok()
+}
+
 impl Workspace {
     pub(super) fn find(&mut self, text: &str) -> Value {
         let catalog = self.catalog.get_or_insert_with(|| {
@@ -20,6 +45,7 @@ impl Workspace {
             Catalog::discover(&self.cwd, &self.history, home.as_deref())
         });
         let mut hits = catalog.rank(text);
+        hits.retain(|h| !legacy_sample(&h.path));
         if !text.is_empty() && hits.first().is_some_and(|h| h.reason != Reason::Other) {
             hits.retain(|h| h.reason != Reason::Other);
         }

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("mOne Setup")]
-[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
 
 internal sealed class Setup : Form
 {
@@ -21,7 +21,7 @@ internal sealed class Setup : Form
     static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
     static readonly string ParentFolder = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "Programs", "mOne");
-    readonly string folder = Path.Combine(ParentFolder, "0.4.0-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+    readonly string folder = Path.Combine(ParentFolder, "0.5.0-" + Guid.NewGuid().ToString("N").Substring(0, 8));
     readonly Label heading = new Label(), info = new Label();
     readonly Button next = new Button(), cancel = new Button();
     readonly CheckBox desktop = new CheckBox();

@@ -14,6 +14,187 @@ fn send(ui: &mut Workspace, cmd: &str, mut data: Value) -> Result<Value> {
     ui.handle(&data)
 }
 
+#[test]
+fn desktop_only_opens_real_projects() {
+    let root = create_temp_project("no-sample").unwrap();
+    let mut ui = workspace(&root);
+    for cmd in ["boardSample", "demo", "teamDemo", "raceDemo"] {
+        assert!(send(&mut ui, cmd, json!({})).is_err());
+        assert!(ui.desk.is_none());
+    }
+    for name in ["示例 · 山野手记", "Sample · Field Notes"] {
+        let old = std::env::temp_dir().join("mOne-workbench-123.1").join(name);
+        assert!(projects::legacy_sample(&old));
+        assert!(!projects::legacy_sample(&root.join(name)));
+        assert!(!projects::legacy_sample(
+            &root.join("mOne-workbench-123").join(name)
+        ));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn merge_selects_reviewed_files_and_can_archive_the_result() {
+    for use_git in [false, true] {
+        if use_git && !crate::native::available_git() {
+            continue;
+        }
+        let root = create_temp_project("merge").unwrap();
+        let folder = root.join("project");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("note.txt"), "original\n").unwrap();
+        fs::write(folder.join("remove.txt"), "old\n").unwrap();
+        if use_git {
+            for args in [
+                vec!["init", "-q"],
+                vec!["add", "."],
+                vec![
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "commit",
+                    "-qm",
+                    "init",
+                ],
+            ] {
+                crate::git::output(crate::git::command(&folder).args(args)).unwrap();
+            }
+        }
+        let mut ui = workspace(&root);
+        ui.open(folder.clone(), false).unwrap();
+        let a = here(&ui);
+        send(&mut ui, "boardNew", json!({"name":"B","from":"main"})).unwrap();
+        let b = here(&ui);
+        let work = |name: &str| Task::open(&folder, name).unwrap().work();
+        let (left, right) = (work("A"), work("B"));
+        fs::write(left.join("note.txt"), "left\n").unwrap();
+        fs::write(right.join("note.txt"), "right\n").unwrap();
+        fs::write(left.join("界 面.css"), "header{}\n").unwrap();
+        fs::write(right.join("feature.bin"), [0, 1, 2, 3]).unwrap();
+        fs::write(right.join("skip.txt"), "skip").unwrap();
+        for dir in [&left, &right] {
+            fs::write(dir.join("same"), "OK").unwrap()
+        }
+        fs::remove_file(left.join("remove.txt")).unwrap();
+        let mut args = json!({"left":a,"right":b,"name":"C"});
+        let diff = send(&mut ui, "boardCompare", args.clone()).unwrap();
+        let files = diff["files"].as_array().unwrap();
+        assert_eq!(files.len(), 6);
+        assert!(
+            files
+                .iter()
+                .any(|f| f["same"] == true && f["path"] == "same")
+        );
+        args["token"] = diff["token"].clone();
+        args["choices"] = Value::Array(
+            files
+                .iter()
+                .map(|f| {
+                    json!(match f["path"].as_str().unwrap() {
+                        "feature.bin" => "right",
+                        "skip.txt" => "base",
+                        "note.txt" => "",
+                        "same" | "remove.txt" | "界 面.css" => "left",
+                        _ => unreachable!(),
+                    })
+                })
+                .collect(),
+        );
+        assert!(send(&mut ui, "boardMerge", args.clone()).is_err());
+        let idx = files.iter().position(|f| f["path"] == "note.txt").unwrap();
+        args["choices"][idx] = json!("left");
+        fs::write(right.join("skip.txt"), "changed").unwrap();
+        assert!(send(&mut ui, "boardMerge", args.clone()).is_err());
+        assert!(Task::open(&folder, "C").is_err());
+        fs::write(right.join("skip.txt"), "skip").unwrap();
+        let result = send(&mut ui, "boardMerge", args).unwrap();
+        assert_eq!(result["task"]["canUndoMerge"], true);
+        let c = here(&ui);
+        let output = work("C");
+        assert!(
+            fs::read_to_string(output.join("note.txt"))
+                .unwrap()
+                .starts_with("left")
+        );
+        assert_eq!(fs::read(output.join("feature.bin")).unwrap(), [0, 1, 2, 3]);
+        assert!(
+            output.join("界 面.css").exists()
+                && !output.join("skip.txt").exists()
+                && !output.join("remove.txt").exists()
+        );
+        assert!(right.join("remove.txt").exists());
+        fs::write(output.join("unreviewed"), "keep").unwrap();
+        assert!(send(&mut ui, "boardUndoMerge", c.clone()).is_err());
+        fs::remove_file(output.join("unreviewed")).unwrap();
+        send(&mut ui, "boardUndoMerge", c.clone()).unwrap();
+        assert_eq!(here(&ui), a);
+        assert!(Task::open(&folder, "C").is_err());
+        assert!(send(&mut ui, "boardUndoMerge", c).is_err());
+        assert_eq!(
+            fs::read_to_string(folder.join("note.txt")).unwrap(),
+            "original\n"
+        );
+        assert_eq!(
+            fs::read_to_string(right.join("note.txt")).unwrap(),
+            "right\n"
+        );
+        drop(ui);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn task_tick_routes_notes_by_copy_and_emits_completion_once() {
+    let root = create_temp_project("board-tick").unwrap();
+    let mut ui = single_slot(&root);
+    let a = here(&ui);
+    let release_a = hold_turn(&mut ui, "first", true);
+    send(&mut ui, "boardNew", json!({"name":"B","from":"main"})).unwrap();
+    let b = here(&ui);
+    let release_b = hold_turn(&mut ui, "second", true);
+    send(&mut ui, "boardSwitch", a.clone()).unwrap();
+    let tick = send(&mut ui, "boardTick", json!({})).unwrap();
+    assert_eq!(tick["current"]["queued"], false);
+    assert_eq!(tick["workers"][0]["queued"], true);
+    assert_eq!(tick["workers"][0]["room"]["messages"], json!([]));
+    let note = json!({"copyId":b["copyId"],"slot":0,"round":0,"text":"only B","paused":true});
+    send(&mut ui, "roomPause", note.clone()).unwrap();
+    send(&mut ui, "roomPost", note.clone()).unwrap();
+    assert!(
+        send(
+            &mut ui,
+            "roomPost",
+            json!({"copyId":"stale","slot":0,"round":0,"text":"no"})
+        )
+        .is_err()
+    );
+    let tick = send(&mut ui, "boardTick", json!({})).unwrap();
+    assert_eq!(tick["workers"][0]["room"]["members"][0]["paused"], true);
+    assert_eq!(tick["current"]["room"]["members"][0]["paused"], false);
+    assert!(!tick.to_string().contains("only B"));
+    assert!(send(&mut ui, "stop", b.clone()).is_err());
+    release_a.send(()).unwrap();
+    let finished = wait_for(&mut ui, "boardTick", |r| {
+        !r["done"].as_array().unwrap().is_empty()
+    });
+    assert_eq!(finished["done"][0]["id"], a["copyId"]);
+    assert_eq!(finished["done"][0]["status"], "complete");
+    assert!(send(&mut ui, "roomPost", a).is_err());
+    release_b.send(()).unwrap();
+    let finished = wait_for(&mut ui, "boardTick", |r| {
+        !r["done"].as_array().unwrap().is_empty()
+    });
+    assert_eq!(finished["done"][0]["id"], b["copyId"]);
+    assert_eq!(finished["state"]["background"], 0);
+    assert!(send(&mut ui, "roomPost", note).is_err());
+    assert_eq!(
+        send(&mut ui, "boardTick", json!({})).unwrap()["done"],
+        json!([])
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn here(ui: &Workspace) -> Value {
     let d = ui.desk.as_ref().unwrap();
     json!({"name":d.name, "copyId":board::desk_id(d)})

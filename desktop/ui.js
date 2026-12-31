@@ -6,16 +6,27 @@ const panel=$("#panel"), dialog=$("#dialog"), main=$("#main");
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
+// Restrict animation to the content that actually changed. The surrounding
+// controls stay in place and remain usable if a second action interrupts it.
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function moveIntoPlace(node,x=0,y=0,opacity=.55){
+ for(const anim of node.getAnimations())if(anim.id==="move-in")anim.cancel();
+ if(reducedMotion.matches||document.documentElement.matches("[data-still],[data-keys]"))return;
+ const easing=getComputedStyle(node).getPropertyValue("--ease").trim();
+ node.animate([{opacity,transform:`translate(${x}px,${y}px)`},{opacity:1,transform:"none"}],
+  {id:"move-in",duration:160,easing});
+}
+
 const t=(zh,en)=>state?.lang==="en"?en:zh;
 
 let timer;
-function toast(message) {
+function toast(message,ms=3500) {
  const node=$("#toast"); node.textContent=message;node.classList.add("show");
- clearTimeout(timer);timer=setTimeout(()=>node.classList.remove("show"),3500);
+ clearTimeout(timer);timer=setTimeout(()=>node.classList.remove("show"),ms);
 }
 function fail(err) {
  const target=dialog.open?$("#dangerMessage"):panel.hidden?null:$("#inlineError");
- if(target){target.textContent=err.message;target.hidden=false}
+ if(target){target.textContent=err.message;target.hidden=false;target.scrollIntoView({block:"nearest"})}
  else toast(err.message);
 }
 function button(action,text,name="",cls="secondary",extras=""){
@@ -56,23 +67,10 @@ function reviewGate(id,action){
  check();
 }
 dialog.addEventListener("cancel",e=>{e.preventDefault();dialog.querySelector(`[data-act="${dialog.dataset.dismiss}"]`)?.click()});
-dialog.addEventListener("close",()=>{if(!dialog.open){dialog.onscroll=null;setTimeout(()=>{if(!dialog.open)dialog.replaceChildren()},145)}});
-
-function resizeHandle(){
- const handle=document.createElement("div");
- handle.id="resizePanel";handle.title=t("拖动调整宽度，双击还原","Drag to resize, double-click to reset");
- panel.prepend(handle);
- handle.onpointerdown=e=>{
-  if(e.button!==0)return;
-  e.preventDefault();handle.setPointerCapture(e.pointerId);
-  panel.classList.add("resizing");
- };
- handle.onpointermove=e=>{
-  if(handle.hasPointerCapture(e.pointerId)){
-   const left=panel.getBoundingClientRect().left;
-   panel.style.width=Math.min(650,Math.max(335,e.clientX-left))+"px";
-  }
- };
- handle.onlostpointercapture=()=>panel.classList.remove("resizing");
- handle.ondblclick=()=>panel.style.removeProperty("width");
-}
+let clearDialog;
+dialog.addEventListener("close",()=>{
+ if(dialog.open)return;
+ dialog.onscroll=null;
+ clearTimeout(clearDialog);
+ clearDialog=setTimeout(()=>{if(!dialog.open)dialog.replaceChildren()},220);
+});

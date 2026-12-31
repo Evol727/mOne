@@ -14,7 +14,7 @@ function syncAgentPicks(cmd,fields){
  }
 }
 const teamRoles=["plan","build","review"];
-const projectKey=()=>state.task&&!state.task.demo?state.task.root:"";
+const projectKey=()=>state.task?.root||"";
 const defaultAgent=()=>state.selected==null?"login":String(state.selected);
 const modelValue=v=>v==="login"?null:v.startsWith("adapter:")?v.slice(8):/^\d+$/.test(v)?Number(v):v;
 const currentTab=()=>panel.querySelector(".agent-tabs .chosen")?.dataset.value||"members";
@@ -82,7 +82,7 @@ function assignTeam(members){
 async function teamHub(tab="members"){
  const key=projectKey();
  if(section!=="teamManage"){
-  drawer("teamManage",t("Agent 管理","Agent manager"),`<div class="agent-loading" role="status"><i class="spinner"></i></div>`,true);
+  openPage("teamManage",t("Agent 管理","Agent manager"),`<div class="agent-loading" role="status"><i class="spinner"></i></div>`);
  }
  const frame=panel.querySelector(".panelbody");
  try{
@@ -103,30 +103,28 @@ async function teamHub(tab="members"){
 function renderHub(tab=currentTab()){
  const tabs=[["members",t("参与成员","Members")],["access",t("接入与权限","Connections")],["library",t("技能与记忆","Skills & notes")]];
  if(section!=="teamManage"||!panel.querySelector(".agent-tabs")){
-  drawer("teamManage",t("Agent 管理","Agent manager"),`<div class="agent-tabs">
-   ${tabs.map(([k,label])=>button("teamTab",label,"","",teamValue(k))).join("")}<i></i>
-  </div><div id="agentBody"></div>`,true);
+  if(section!=="teamManage")openPage("teamManage",t("Agent 管理","Agent manager"),"");
+  panel.querySelector(".panelbody").innerHTML=`<div class="agent-tabs">
+   ${tabs.map(([k,label])=>button("teamTab",label,"","",teamValue(k))).join("")}
+  </div><div id="agentBody"></div>`;
  }
  const tabsEl=panel.querySelector(".agent-tabs");
- const old=currentTab();
- for(const [i,b] of [...tabsEl.querySelectorAll("button")].entries()){
+ const old=tabsEl.querySelector(".chosen")?.dataset.value;
+ for(const b of tabsEl.querySelectorAll("button")){
   const on=b.dataset.value===tab;
   b.classList.toggle("chosen",on);b.setAttribute("aria-pressed",String(on));
-  if(on)tabsEl.style.setProperty("--tab",i);
  }
  const body=$("#agentBody");
  const scroll=panel.scrollTop;
- for(const animation of body.getAnimations())animation.cancel();
  body.innerHTML=tab==="members"?rosterView():tab==="access"?connectionsView():projectKey()?teamLibrary():chooseProject();
- if(old!==tab){
+ if(old&&old!==tab){
   panel.scrollTop=0;
-  if(!state.prefs?.reduced&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
-   const dir=tabs.findIndex(([k])=>k===tab)>tabs.findIndex(([k])=>k===old)?1:-1;
-   body.animate([{opacity:.4,transform:"translateX("+dir*8+"px)"},{opacity:1,transform:"none"}],{duration:165,easing:"ease-out"});
-  }
+  const dir=tabs.findIndex(([k])=>k===tab)>tabs.findIndex(([k])=>k===old)?1:-1;
+  moveIntoPlace(body,dir*8);
  }
  if(tab==="members")bindRoster();
- if(old===tab)panel.scrollTop=scroll;
+ syncTaskAccess();
+ if(!old||old===tab)panel.scrollTop=old?scroll:pageMemory.get("teamManage")?.top||0;
 }
 function chooseProject(){
  return `<div class="choose-team">${line("folder",t("选择项目","Choose project"),"","folder")}
@@ -135,7 +133,8 @@ function chooseProject(){
 function rosterView(){
  const d=projectKey()?state.task:null;
  const agents=availableAgents();
- return `<div class="between roster-head">
+ return `<div class="member-layout"><div class="member-list">
+ <div class="between roster-head">
   <span class="ellipsis" title="${esc(d?.root||"")}">${d?esc(d.label):t("新任务","New task")}</span>
   ${square("teamRefresh","refresh",t("刷新成员","Refresh agents"))}
  </div>
@@ -145,14 +144,18 @@ function rosterView(){
   <input class="agent-check" type="checkbox" aria-label="${esc(a.name+" · "+a.source)}" value="${esc(a.key)}" ${a.roles.length&&state.online?"":"disabled"}>
   <span class="agent-icon">${icon(a.kind,18)}</span>
   <span class="agent-title"><b class="ellipsis">${esc(a.name)}</b><small class="ellipsis">${esc(a.source)}</small></span>
-  <span class="assigned"></span>
  </label>`).join("")||`<p class="sub pad">${t("暂无可用成员","No available agents")}</p>`}</div>
  <div class="between roster-tools">
  ${state.online?button("models",t("模型与 API","Models & API"),"models","micro"):""}
  ${d&&state.online?button("teamPair",t("邀请 Agent","Invite agent"),"plus","micro"):""}
  </div>
- ${d?"":chooseProject()}
- <div id="rosterActions"></div>`;
+ </div>
+ <div class="role-preview">
+  <h2>${t("分工预览","Role preview")}</h2>
+  <ol>${teamRoles.map((role,i)=>`<li>${icon(["book","code","shield"][i],18)}<div><b>${roleLabel(role)}</b><span class="assigned"></span></div></li>`).join("")}</ol>
+  <div id="rosterActions" aria-live="polite"></div>
+  ${d?"":chooseProject()}
+ </div></div>`;
 }
 function bindRoster(){
  const entries=availableAgents();
@@ -169,22 +172,28 @@ function bindRoster(){
   const available=inputs.filter(input=>!input.disabled).length;
   if(changed)agentPicks.set(projectKey(),new Set(members.map(a=>a.identity)));
   const plan=assignTeam(members);
+  $("#pickedCount").closest(".roster-meta").hidden=!available;
   $("#pickedCount").textContent=t("已选 ","Selected ")+count+" / "+available;
   toggle.hidden=!available;
   toggle.textContent=count===available?t("清空","Clear"):t("全选","Select all");
-  for(const input of inputs){
-   const target=input.parentElement.querySelector(".assigned");
-   const tasks=plan?.flatMap((v,i)=>v===input.value?[roleLabel(teamRoles[Math.min(i,2)])]:[])||[];
-   target.textContent=tasks.length===3?t("全部角色","All roles"):tasks.join(" · ");
-  }
-  const d=projectKey()?state.task:null;
-  const ready=d&&state.online&&!d.blocked&&["Write","Results"].includes(d.page);
+  const names=new Map(members.map(a=>[a.key,a.name]));
   const direct=count===1&&members[0].roles.includes("build");
+  const d=projectKey()?state.task:null;
   const review=count>0&&d?.patch&&members.every(a=>a.roles.includes("review"));
+  panel.querySelectorAll(".assigned").forEach((target,i)=>{
+   const agents=plan?(i===2?plan.slice(2):[plan[i]]):direct&&i===1?[members[0].key]:!direct&&review&&i===2?[...names.keys()]:[];
+   const text=agents.map(key=>names.get(key)).join("、")||"—";
+   if(target.textContent!==text){
+    target.textContent=text;
+    target.classList.toggle("filled",agents.length>0);
+    if(changed&&agents.length)moveIntoPlace(target,0,3);
+   }
+  });
+  const ready=d&&state.online&&!d.blocked&&["Write","Results"].includes(d.page);
   const detail=!state.online?t("已锁定离线","Offline lock enabled"):!d?"":!ready?t("当前项目暂不可执行任务","Project is not ready"):
    count&&!plan&&!review&&!direct?t("角色权限不足，调整成员或权限后再分配。","Check the selected members’ role permissions."):"";
   $("#rosterActions").innerHTML=`${detail?`<p class="sub pad" role="status">${detail}</p>`:""}
-   ${ready?`<div class="actions spread">
+   ${ready&&available?`<div class="actions spread">
    ${direct?button("teamDirect",t("单独指派","Assign task"),"up","secondary",teamValue(esc(members[0].key))):""}
    ${review?button("teamAudit",t("仅审查","Review only"),"shield","secondary"):""}
    ${plan||!direct&&!review?button("teamSetup",t("分配角色","Assign roles"),"team","primary",plan?"":"disabled"):""}
@@ -200,13 +209,16 @@ function bindRoster(){
 
 function connectionsView(){
  const lib=library,project=!!projectKey();
- return `${line("models",t("模型与 API","Models & API"),state.models.filter(m=>m.ready).map(m=>m.model).join(" · ")||t("连接第三方模型","Connect a provider"),"models")}
+ return `<div class="agent-columns"><section>
+ <div class="team-heading between"><h3>${t("接入方式","Connections")}</h3></div>
+ ${line("models",t("模型与 API","Models & API"),state.models.filter(m=>m.ready).map(m=>m.model).join(" · ")||t("连接第三方模型","Connect a provider"),"models")}
  ${line("teamAgents",t("本机检测","Local discovery"),[state.cli&&"Codex",state.opencode&&"OpenCode",...directAgents(lib).map(a=>a.name)].filter(Boolean).join(" · "),"terminal")}
  ${project?line("teamAdapters",t("Agent 插件与适配器","Plugins & adapters"),[...(lib.adapters.plugins||[]).map(p=>p.name),...lib.adapters.names].join(" · ")||t("管理本机插件","Manage local plugins"),"code"):""}
- <div class="team-heading between"><h3>${t("已配对","Paired")} · ${lib.peers.length}</h3>
+ </section><section><div class="team-heading between"><h3>${t("已配对","Paired")} (${lib.peers.length})</h3>
  ${project&&state.online?button("teamPair",t("邀请 Agent","Invite agent"),"plus","micro"):""}</div>
- ${project?lib.peers.map(peerCard).join(""):chooseProject()}
- ${lib.peers.length?button("teamRefresh",t("刷新状态","Refresh"),"refresh","micro"):""}`;
+ ${project?lib.peers.map(peerCard).join("")||`<p class="no-entries">${t("暂无配对","No paired agents")}</p>`:chooseProject()}
+ ${lib.peers.length?button("teamRefresh",t("刷新状态","Refresh"),"refresh","micro"):""}
+ </section></div>`;
 }
 function teamLibrary(){
  const lib=library;
@@ -226,11 +238,14 @@ function teamLibrary(){
  }).join("");
  return `${crumb(state.task)}
  ${!lib.available?`<div class="hint warn">${t("项目资料库不可用","Project library unavailable")}</div>`:""}
- ${resources?`<h3>${t("成员资料","Agent resources")}</h3>${resources}`:""}
+ <div class="agent-columns"><section>
  <div class="team-heading between"><h3>${t("项目记忆","Project memory")} · ${lib.notes.filter(n=>!n.team).length}</h3>${lib.available?button("teamNewNote",t("新增","New"),"plus","micro"):""}</div>
- ${notes(false)}
+ ${notes(false)||`<p class="no-entries">${t("尚未添加项目记忆","No project notes")}</p>`}
  <div class="team-heading between"><h3>${t("团队记忆","Team memory")} · ${lib.notes.filter(n=>n.team).length}</h3>${lib.available?button("teamNewShared",t("新增","New"),"plus","micro"):""}</div>
- ${notes(true)}
+ ${notes(true)||`<p class="no-entries">${t("尚未添加团队记忆","No team notes")}</p>`}
+ </section><section>
  <div class="team-heading between"><h3>${t("角色技能","Role skills")} · ${lib.skills.length}</h3>${lib.available?button("teamImport",t("导入技能","Import skill"),"plus","micro"):""}</div>
- ${skills}`;
+ ${skills}
+ ${resources?`<h3>${t("成员资料","Agent resources")}</h3>${resources}`:""}
+ </section></div>`;
 }

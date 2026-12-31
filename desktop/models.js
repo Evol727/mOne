@@ -5,13 +5,12 @@ const current=()=>state.models[state.selected];
 const modelName=()=>current()?.model||t("ChatGPT 登录","ChatGPT login");
 const modelMode=()=>["codex","opencode"].includes(state.mode);
 const modes=()=>({opencode:current()?"OpenCode · "+current().model:t("接入模型","Connect a model"),codex:modelName(),inspect:t("本地检查","Local checks"),isolated:t("隔离运行","Isolated")});
-const label=()=>state.task?.demo?t("离线演示","Offline demo"):modes()[state.mode];
+const label=()=>modes()[state.mode];
 const wires={responses:"Responses",chat:"Chat Completions",messages:"Messages"};
 
 function modelsPanel(id){
-  if(!state.online){drawer(id,t("模型与 API","Models & API"),`<p class="hint">${t("已锁定离线。重启后可以切换模型。","Offline until restart.")}</p>`);return}
-  drawer(id,t("模型与 API","Models & API"),`
-   ${button("teamConnections",t("返回 Agent 管理","Back to agents"),"back","micro")}
+  if(!state.online){openPage(id,t("模型与 API","Models & API"),`<p class="hint">${t("已锁定离线。重启后可以切换模型。","Offline until restart.")}</p>`);return}
+  openPage(id,t("模型与 API","Models & API"),`
    ${button("add",t("接入模型","Connect a model"),"plus","primary full")}
    ${state.opencode?`<p class="hint">${t("已内置 OpenCode。连接第三方 API 即可使用，无需 ChatGPT 账号。","OpenCode is included. Connect an API without a ChatGPT account.")}</p>`:""}
    ${state.cli?line("select",t("ChatGPT 登录","ChatGPT login"),t("使用本机 Codex","Use local Codex"),"chat",state.selected===null&&state.mode==="codex",""):""}
@@ -20,7 +19,7 @@ function modelsPanel(id){
    ${!state.cli&&!state.opencode?`<p class="hint warn">${t("使用模型需要安装本机 Codex CLI。","Install Codex CLI to use models.")}</p>`:""}`);
 }
 function modePanel(id){
-  drawer(id,t("运行方式","Run mode"),`<div class="list">
+  openPage(id,t("运行方式","Run mode"),`<div class="list">
    ${state.opencode?line("mode",t("内置 OpenCode","Bundled OpenCode"),current()?.model||t("连接第三方 API，无需登录","Connect an API without signing in"),"models",state.mode==="opencode","opencode",!state.online):""}
    ${line("mode",t("本机 Codex","Local Codex"),state.cli?modelName():t("未找到 Codex CLI","Codex CLI not found"),"terminal",state.mode==="codex","codex",!state.cli||!state.online)}
    ${line("mode",t("隔离运行","Isolated Codex"),state.sandbox&&state.isolatedReady?t("OpenAI API 单独计费","OpenAI API charges apply"):t("需隔离工具与 FON_OPENAI_API_KEY","Needs sandbox & FON_OPENAI_API_KEY"),"shield",state.mode==="isolated","isolated",!state.online||!state.sandbox||!state.isolatedReady)}
@@ -39,7 +38,7 @@ function cancelLookup(){
 function editModel(index=null,clone=false){
  editIndex=index;duplicate=clone;
  const p=state.models[index];wire=p?.wire||(state.opencode?"chat":"responses");
- drawer("models",clone?t("同一 API 添加模型","Add on same API"):p?t("编辑模型","Edit model"):t("接入模型","Connect a model"),`
+ openPage("models",clone?t("同一 API 添加模型","Add on same API"):p?t("编辑模型","Edit model"):t("接入模型","Connect a model"),`
  <div id="protocols">${Object.entries(wires).map(([key,name])=>button("wire",name,"","",`data-value="${key}"`)).join("")}</div>
  <label for="base" class="field">Base URL</label><input id="base" spellcheck="false" autocomplete="off" placeholder="https://api.example.com/v1">
  <p id="target" class="sub tiny pad"></p>
@@ -51,7 +50,7 @@ function editModel(index=null,clone=false){
  <p class="sub tiny pad">${t("检测会带密钥查询 /models，不发送任务或代码。请选择支持流式输出和工具调用的模型。","Find uses your key to query /models. Choose a model with streaming and tool support.")}</p>
  <div class="actions spread">${button("backModels",t("返回","Back"),"back")}${button("save",t("保存并使用","Save & use"),"check","primary")}</div>
  ${p&&!clone?`<div class="actions">${button("duplicate",t("同 API 新增","Duplicate"),"copy","quiet")}${button("delete",t("删除","Delete"),"trash","danger")}</div>`:""}
- `,true);
+ `);
  $("#base").value=p?.base||"";
  $("#model").value=clone?"":p?.model||"";
  $("#base").oninput=()=>protocol();
@@ -113,7 +112,7 @@ async function lookup(){
  finally{if(token===lookupToken){lookupRunning=false;$("#detect").innerHTML=icon("search")+t("检测模型","Find models")}}
 }
 const modelActions = {
- backModels: () => { hide(); return show("models"); },
+ backModels: () => modelsPanel("models"),
  add: () => editModel(),
  edit: value => editModel(Number(value)),
  duplicate: () => editModel(editIndex, true),

@@ -155,6 +155,23 @@ impl<T> Handle<T> {
         self.control.started.get().is_none() && !self.done()
     }
 
+    /// Position in the live FIFO, counting from one. A promoted turn leaves
+    /// the queue under the same lock used for cancellation.
+    #[cfg(any(windows, test))]
+    pub(super) fn queue_position(&self) -> Option<usize> {
+        if !self.queued() {
+            return None;
+        }
+        self.scheduler
+            .0
+            .lock()
+            .expect("scheduler")
+            .waiting
+            .iter()
+            .position(|w| Arc::ptr_eq(&w.control, &self.control))
+            .map(|i| i + 1)
+    }
+
     pub(super) fn done(&self) -> bool {
         self.control.finished.get().is_some()
     }

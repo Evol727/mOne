@@ -1,12 +1,8 @@
 //! Local static page preview. The view can request bounded, relative web assets
 //! from the selected copy. No project code or development server is started.
-use crate::{Result, Task, directory, protection, save::Save, snapshot, tr};
+use crate::{Result, Task, directory, protection, tr};
 use serde_json::{Value, json};
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::{fs, io::Read, path::Path};
 
 fn file(root: &Path, name: &str) -> Result<Vec<u8>> {
     let bad = tr("Unavailable preview file.", "无法预览此文件。");
@@ -79,33 +75,4 @@ pub(super) fn page(task: &Task, msg: &Value) -> Result<Value> {
         "副本中未找到可预览的静态 index.html。",
     )
     .into())
-}
-
-pub(super) fn sample() -> Result<PathBuf> {
-    let parent = crate::demo::create_temp_project("workbench")?;
-    let root = parent.join(tr("Sample · Field Notes", "示例 · 山野手记"));
-    fs::create_dir(&root)?;
-    let html = include_str!("sample.html");
-    fs::write(root.join("index.html"), html)?;
-    let start = snapshot::Start::capture(&root)?;
-    let first = start.create(&root, "A")?;
-    let save = Save::create(&root, "A", tr("Original home page", "首页初稿"))?;
-    let second = save.load(&root, "B")?;
-    let labels = if crate::settings::current_language().code == "en" {
-        ["Valley walks", "By the lake"]
-    } else {
-        ["穿过山谷", "湖畔慢游"]
-    };
-    for (task, copy, variant, title) in [
-        (first, "A", "hill", labels[0]),
-        (second, "B", "lake", labels[1]),
-    ] {
-        fs::write(
-            task.work().join("index.html"),
-            html.replace("class=\"base\"", &format!("class=\"{variant}\""))
-                .replace("山野手记</h1>", &format!("{title}</h1>")),
-        )?;
-        Save::create(&root, copy, title)?;
-    }
-    Ok(root)
 }

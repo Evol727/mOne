@@ -1,0 +1,50 @@
+/* Stable columns keep file decisions and comparison panes aligned. */
+#checkPair{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin-bottom:14px}
+#checkPair:empty{display:none}
+.result-check{min-width:0}
+.result-check summary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:32px;color:var(--sub);font-size:13px}
+.result-check summary b{font-weight:550;color:var(--ink);max-width:45%}
+.result-check[open] .ico{transform:rotate(180deg)}
+.result-check pre{margin:4px 0 0;font-size:12px;max-height:14vh;overflow:auto}
+.result-check .is-pass{color:var(--green)}
+#checkPair .micro{position:absolute;right:0;top:0;color:var(--deep)}
+#checkPair .result-check:nth-child(2) summary{padding-right:100px}
+.merge-top,.merge-row,.merge-foot{display:flex;align-items:center;gap:14px}
+.merge-top{border-block:1px solid var(--edge);justify-content:space-between;padding:6px 0}
+.merge-top strong{font-weight:550;font-size:13px}
+#mergeList{min-height:0;flex:1;overflow-y:auto}
+.merge-file{border-bottom:1px solid var(--edge)}
+.merge-row{min-height:60px;padding:6px 4px}
+.merge-expand{min-width:0;flex:1;justify-content:start;font-size:14px;min-height:36px;padding-right:8px}
+.merge-expand .ico{flex:none;color:var(--sub)}
+.merge-expand[aria-expanded=true] .ico{transform:rotate(90deg)}
+.merge-kind{font-size:12px;color:var(--sub)}
+.merge-kind[data-conflict]{color:var(--green)}
+[data-unresolved] .merge-kind{color:var(--gold);font-weight:600}
+[data-unresolved] .merge-kind::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;vertical-align:2px;margin-right:6px}
+.merge-options{display:flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:8px;max-width:60%}
+.merge-options button{font-size:13px;padding:6px 12px;min-width:0;overflow-wrap:anywhere;color:var(--sub);border-radius:5px}
+.merge-options button[aria-pressed=true]{color:var(--deep);background:var(--tint);font-weight:600}
+.merge-options button[data-value=base][aria-pressed=true]{color:var(--ink);background:var(--soft)}
+.merge-diff{padding:4px 0 16px;color:var(--sub);font-size:12px}
+.merge-diff b{display:block;margin-bottom:6px;color:var(--ink);font-weight:550}
+.merge-diff .diff{margin:0;max-height:28vh}
+.merge-foot label{font-size:13px;color:var(--sub)}
+.merge-foot input{max-width:min(38vw,240px);padding:7px 10px}
+.merge-foot .primary{margin-left:auto}
+.comparison:has(#compareBody) .hint.bad{margin:6px 0 0;max-height:14vh;overflow:auto}
+@media(max-width:790px){
+ .compare-head{gap:6px}
+ .compare-head select{min-width:74px;max-width:14vw}
+ .compare-tabs{min-width:0}
+ .compare-tabs button{padding-inline:6px;font-size:12px}
+ .merge-row{gap:8px}
+ .merge-options button{padding-inline:7px}
+ #checkPair{gap:6px;margin-bottom:6px}
+ .result-check summary{font-size:12px;gap:6px}
+}
+@media(max-height:600px){
+ #compareBody{min-height:96px}
+ .merge-row{min-height:46px}
+ .merge-top{padding-block:2px}
+}

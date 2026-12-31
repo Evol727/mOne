@@ -51,13 +51,13 @@ async function localAgents(){
   const rows=all.filter(a=>keys.includes(a.status));
   return rows.length?`<h3>${label} · ${rows.length}</h3>${rows.map(row).join("")}`:"";
  };
- drawer("teamAgents",t("本机 Agent","Local agents"),`<div class="between"><span class="sub">${t("仅检查本机文件，不验证登录","File check only. Login unverified.")}</span>${button("teamAgents",t("重新检测","Rescan"),"search","secondary")}</div>
+ openPage("teamAgents",t("本机 Agent","Local agents"),`<div class="between"><span class="sub">${t("仅检查本机文件，不验证登录","File check only. Login unverified.")}</span>${button("teamAgents",t("重新检测","Rescan"),"search","secondary")}</div>
  ${group(t("团队助手","Team agents"),["ready","setup"])}
  ${group(t("其他程序","Other programs"),["found","shim"])}
  ${group(t("配置目录","Settings folders"),["config"])}
 
  <details><summary>${t("未检测到","Not found")}</summary><p class="sub">${esc(all.filter(a=>a.status==="missing").map(a=>a.name).join(" · ")||"—")}</p></details>
- <div class="actions">${button("teamConnections",t("返回 Agent 管理","Back to agents"),"back","secondary full")}</div>`,true);
+ `);
 }
 function teamEditor(skill,index,turn,shared=false){
  const item=(skill?library.skills:library.notes)[index];
@@ -213,14 +213,6 @@ function teamSetup(only,direct=false,target="",task=draft){
 }
 function teamConsent(){
  const r=state.team,d=state.task,only=r.members[0].role==="review",direct=r.members[0].role==="build";
- if(r.demo){
-  const chain=[t("规划","Plan"),t("实现","Build"),t("审查","Review"),t("返工","Repair"),t("复审","Re-review")];
-  modal(t("团队协作演示","Offline team demo"),`<p class="pad">${t("把包邮门槛从 60 元改为 50 元。刚好 50 元的订单也要包邮。","Lower free shipping from 60 to 50, including orders of exactly 50.")}</p>
-   <div class="demo-flow">${chain.map(esc).join(icon("right",13))}</div>
-   <p class="sub pad">${t("临时项目 · 离线脚本 · 仅检查源码","Temporary project · Offline scripts · Source checks only")}</p>`,
-   "teamStart",t("开始演示","Start demo"),"teamCancel");
-  return;
- }
  const external=r.members.some(m=>m.engine.external);
  const cards=r.members.map(m=>{
   const a=m.engine;
@@ -248,10 +240,11 @@ async function teamAction(action,value){
  const revision=state.revision;
  switch(action){
   case "teamOpen":{const tab=currentTab();await openProject(value);void teamHub(tab);return}
-  case "teamManage":case "teamHub":if(section==="teamManage"){hide();return}void teamHub();return;
+  case "teamManage":case "teamHub":
+   if(section!=="teamManage")void teamHub(action==="teamHub"?"members":pageMemory.get("teamManage")?.tab);
+   return;
   case "teamTab":if(currentTab()!==value)renderHub(value);return;
   case "teamConnections":if(section==="teamManage")renderHub("access");else await teamHub("access");return;
-  case "teamDemo":await update("teamDemo",{revision});clearDraft();return;
   case "teamRoles":{
    const roles=[...panel.querySelector(`[data-act="teamRoles"][data-value="${value}"]`).parentElement.querySelectorAll("input:checked")].map(input=>input.value);
    library.peers=(await rpc("pairRoles",{revision,peer:value,roles})).members;
@@ -349,7 +342,7 @@ function roomFeed(turn,live){
 function roomDock(){
  return `<div id="roomControls"></div><div class="between">
   <span class="sub ellipsis" id="roomStatus"></span>
-  ${button("stop",t("停止任务","Stop task"),"stop","danger")}</div>`;
+  ${taskControls()}</div>`;
 }
 function syncRoom(){
  const r=state.room,box=$("#roomControls");
@@ -363,7 +356,7 @@ function syncRoom(){
   for(let i=feed.childElementCount;i<r.messages.length;i++)feed.insertAdjacentHTML("beforeend",roomMessage(r.messages[i]));
  }
  const choices=r.members.map((m,i)=>m.pending?`<div class="waiter"><span class="ellipsis">${esc(m.name)} · ${esc(m.role)}</span>
- ${!r.demo?button("roomWrite",t("@ 追加","@ Note"),"","micro",teamValue(i)):""}
+ ${button("roomWrite",t("@ 追加","@ Note"),"","micro",teamValue(i))}
  ${button("roomPause",m.paused?t("继续","Resume"):t("暂停","Pause"),"",m.paused?"micro chosen":"micro",teamValue(i))}</div>`:"").join("");
  box.innerHTML=state.task.stopping||!choices?"":`<div class="waiters">${choices}</div>`;
  $("#roomStatus").textContent=choices&&!state.task.stopping?t("待执行 · "+r.members.filter(m=>m.pending).length,"Waiting · "+r.members.filter(m=>m.pending).length):"";
@@ -373,11 +366,12 @@ function syncRoom(){
  return true;
 }
 
-async function roomAction(action,value){
- const r=state.room;
+async function roomAction(action,value,copyId=state.task.copyId){
+ const id=action==="roomPost"||action==="roomCancel"?$("#roomNote").dataset.copyId:copyId;
+ const r=liveCopy(id)?.room;
  if(action==="roomPost"||action==="roomCancel"){
   const area=$("#roomNote"),text=area.value.trim(),data=area.dataset;
-  const step={revision:Number(data.revision),slot:Number(data.slot),round:Number(data.round)};
+  const step={copyId:id,revision:Number(data.revision),slot:Number(data.slot),round:Number(data.round)};
   if(action==="roomPost"){
    if(!text){area.focus();return}
    await rpc(action,{...step,text});
@@ -390,14 +384,14 @@ async function roomAction(action,value){
  }
  const slot=Number(value),member=r?.members[slot];
  if(!member?.pending)throw new Error(t("此步骤已开始","This step already started"));
- const step={revision:state.revision,slot,round:r.round};
+ const step={copyId:id,revision:state.revision,slot,round:r.round};
  const resume=!member.paused;
  if(action==="roomPause"||resume){
   await rpc("roomPause",{...step,paused:resume});
   if(state.room===r){member.paused=resume;syncRoom();updateTeamSteps(state.task.chat.pending,state.task.events)}
   if(action==="roomPause")return;
  }
- modal("@"+member.name+" · "+member.role,`<textarea id="roomNote" class="team-text" maxlength="1500" placeholder="${t("补充本步骤的要求…","Add instructions for this step…")}"></textarea>
+ modal(copyTitle(liveCopy(id).name)+" · @"+member.name+" · "+member.role,`<textarea id="roomNote" class="team-text" maxlength="1500" placeholder="${t("补充本步骤的要求…","Add instructions for this step…")}"></textarea>
  <p class="sub">${t("这一步已暂停，最长 15 分钟。补充内容将发给该成员，回复可能进入交接和历史。","Paused for up to 15 min. This member receives your note. Replies may enter handoffs and history.")}</p>`,"roomPost",resume?t("发送并继续","Send & resume"):t("确认追加","Send note"),"roomCancel");
  Object.assign($("#roomNote").dataset,{...step,resume});
  $("#roomNote").focus();

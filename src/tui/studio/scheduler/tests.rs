@@ -32,10 +32,15 @@ fn fifo_skips_cancelled_and_dropped_turns_without_waiting_for_poll() {
     let fourth = submit(4);
     let fifth = submit(5);
     assert!(second.queued() && fifth.queued());
+    assert_eq!(first.queue_position(), None);
+    assert_eq!(second.queue_position(), Some(1));
+    assert_eq!(fifth.queue_position(), Some(4));
     assert_eq!(second.elapsed(), Duration::ZERO);
     third.cancel();
     drop(fourth);
     assert!(third.done() && third.stopping());
+    assert_eq!(third.queue_position(), None);
+    assert_eq!(fifth.queue_position(), Some(2));
     assert!(third.finish().is_err());
     assert!(observed.try_recv().is_err());
     release.send(()).unwrap();

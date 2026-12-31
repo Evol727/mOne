@@ -1,0 +1,83 @@
+/* One status strip, shared by all workbench pages. */
+.task-summary{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-variant-numeric:tabular-nums}
+.task-summary:empty{display:none}
+.task-summary span{display:inline-flex;align-items:baseline;gap:4px}
+.task-summary small{font-size:12px;color:var(--sub);font-weight:400}
+.task-summary b{font-weight:600}
+.task-summary i,.task-phase i{display:inline-block;align-self:center;flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.task-summary .running,[data-status=running] .task-phase{color:var(--deep)}
+.task-summary .queued,[data-status=queued] .task-phase,[data-status=stopping] .task-phase{color:var(--sub)}
+.task-summary .review,[data-status=review] .task-phase,[data-status=paused] .task-phase{color:var(--gold)}
+[data-status=failed] .task-phase{color:var(--tone-gold,#ab372f)}
+[data-status=complete] .task-phase{color:var(--green)}
+.task-summary .queued i,[data-status=queued] .task-phase i{background:transparent;border:1px solid currentColor}
+#panel[data-page=tasks] .page-head{margin-bottom:18px}
+.task-project{color:var(--sub);font-size:14px;max-width:55%}
+.task-project .ico{vertical-align:-3px;margin-right:8px}
+.task-filters{display:flex;gap:24px;box-shadow:inset 0 -1px var(--edge);margin-bottom:8px}
+.task-filters button{gap:8px;height:44px;border-radius:0;font-size:13px;color:var(--sub)}
+.task-filters button span{font-variant-numeric:tabular-nums;font-weight:500}
+.task-filters button[aria-pressed=true]{color:var(--deep);font-weight:600;box-shadow:inset 0 -2px var(--deep)}
+.task-filters button:not(:disabled):hover{color:var(--deep);background:none}
+#taskList article{display:flex;align-items:center;gap:16px;padding:0 8px;border-bottom:1px solid var(--edge);transition:background-color .16s}
+#taskList article:hover,[data-keys] #taskList article:focus-within{background:var(--sidebar)}
+#taskList .task-link{display:grid;flex:1;grid-template-columns:96px minmax(0,1fr) auto;min-width:0;gap:16px;align-items:center;text-align:left;padding:20px 0;background:none}
+.task-phase{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
+.task-description{min-width:0}
+.task-description strong{display:block;font-size:15px;font-weight:600;margin-bottom:4px}
+.task-description>span{display:flex;align-items:center;color:var(--sub);font-size:12px;gap:12px}
+.task-description b{font-weight:500;max-width:42%;flex:none;color:var(--ink)}
+.task-description>span>span{min-width:0;border-left:1px solid var(--rule);padding-left:12px;line-height:1.3}
+.task-extra{white-space:nowrap;display:grid;justify-items:end;gap:4px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub)}
+.task-options{display:flex;align-items:center;gap:8px;justify-content:flex-end;min-width:146px}
+.task-options .quiet{color:var(--deep);gap:6px;padding:6px 10px}
+.task-options .quiet:hover:not(:disabled){background:var(--tint)}
+.task-options .square{width:36px;height:36px}
+.task-options .square:hover:not(:disabled){background:var(--tone-negative,#ffefeb);color:var(--tone-gold,#ab372f)}
+.task-options .ico{width:16px}
+#taskEmpty button{margin-top:8px}
+#noteSlots .line{margin-top:8px}
+.between>.task-controls,.dock>.task-controls{margin-top:0;flex-wrap:nowrap;flex:none}
+@container (max-width:395px){
+ .between:has(>.task-controls){flex-wrap:wrap;justify-content:flex-end}
+ .between:has(>.task-controls)>:first-child:empty{display:none}
+}
+.archive-preview{margin-top:20px}
+#dialog:has(.archive-preview){width:min(780px,90vw)}
+@media(max-width:1120px){
+ .task-summary small{display:none}
+ .task-summary{gap:6px}
+}
+@media(max-width:1060px){
+ aside{gap:10px;padding-inline:12px}
+ #rail button{padding-inline:10px}
+ #status button span,#status kbd{display:none}
+ #status [data-act=switcher]{min-width:0}
+ #bottom{margin-left:-4px}
+}
+@media(max-width:820px){
+ #rail button{padding-inline:8px}
+ .brand strong{display:none}
+ #taskList .task-link{grid-template-columns:76px minmax(0,1fr) auto;gap:8px}
+ #taskList article,.task-options{gap:4px}
+ .task-options{min-width:118px}
+ .task-options button.quiet{padding-inline:6px}
+ .task-options .quiet .ico{display:none}
+ .task-extra .copy-metrics{display:none}
+}
+@media(max-width:740px){
+ #rail button>.ico{display:none}
+ #rail button{gap:5px;font-size:13px}
+ .task-filters{gap:18px}
+ #taskList article{padding-inline:2px}
+}
+@media(max-width:620px){
+ .brand{display:none}
+ #rail button{padding-inline:4px}
+ .task-summary{gap:3px}
+ #status button{padding-inline:6px}
+ .task-extra{display:none}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ :root:not([data-still],[data-keys]) .task-options .quiet:hover .i-right{transform:translateX(2px)}
+}

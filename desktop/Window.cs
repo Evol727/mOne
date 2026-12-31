@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("mOne")]
-[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
 
 internal sealed class Window : Form
 {
@@ -21,6 +21,8 @@ internal sealed class Window : Form
     StreamWriter input;
     bool closing;
     bool loaded;
+    NotifyIcon taskIcon;
+    readonly Timer noticeTimeout = new Timer { Interval = 30000 };
 
     [STAThread]
     static void Main()
@@ -35,7 +37,7 @@ internal sealed class Window : Form
         Text = "mOne";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         bool dark = InitialTheme();
-        BackColor = dark ? Color.FromArgb(18, 22, 29) : Color.White;
+        BackColor = dark ? Color.FromArgb(23, 25, 29) : Color.White;
         view.DefaultBackgroundColor = BackColor;
         HandleCreated += delegate { FrameTheme(dark); };
         StartPosition = FormStartPosition.CenterScreen;
@@ -53,6 +55,8 @@ internal sealed class Window : Form
         Shown += Start;
         FormClosing += delegate {
             closing = true;
+            noticeTimeout.Dispose();
+            if (taskIcon != null) taskIcon.Dispose();
             if (input != null) input.Dispose(); // EOF cancels any pending job in Rust
             view.Dispose();
         };
@@ -82,7 +86,7 @@ internal sealed class Window : Form
 
     void FrameTheme(bool dark)
     {
-        BackColor = dark ? Color.FromArgb(18, 22, 29) : Color.White;
+        BackColor = dark ? Color.FromArgb(23, 25, 29) : Color.White;
         view.DefaultBackgroundColor = BackColor;
         int value = dark ? 1 : 0;
         if (DwmSetWindowAttribute(Handle, 20, ref value, 4) != 0)
@@ -169,6 +173,41 @@ internal sealed class Window : Form
             view.CoreWebView2.PostWebMessageAsJson(response);
     }
 
+    // Only fixed status strings leave the workbench. Never put a project name,
+    // file path, member or task text on the Windows lock screen.
+    void TaskNotice(Dictionary<string, object> request)
+    {
+        if (WindowState != FormWindowState.Minimized && ContainsFocus) return;
+        try {
+            if (taskIcon == null) {
+                taskIcon = new NotifyIcon { Icon = Icon, Text = "mOne" };
+                noticeTimeout.Tick += delegate {
+                    noticeTimeout.Stop();
+                    taskIcon.Visible = false;
+                };
+                taskIcon.BalloonTipClicked += delegate {
+                    if (closing) return;
+                    if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                    Activate();
+                    Send("{\"event\":\"openTasks\"}");
+                };
+            }
+            bool en = true.Equals(request["english"]);
+            string message = en ? "Tasks finished. Open the task list." : "任务已结束，点击查看任务列表。";
+            if (true.Equals(request["failed"]))
+                message = en ? "A task needs attention." : "有任务需要检查，点击查看。";
+            else if (true.Equals(request["review"]))
+                message = en ? "Changes are ready for review." : "有改动待审查，点击查看。";
+            taskIcon.Visible = true;
+            taskIcon.ShowBalloonTip(6000, "mOne", message, ToolTipIcon.Info);
+            noticeTimeout.Stop();
+            noticeTimeout.Start();
+        } catch (Exception) {
+            // A suppressed or unavailable notification must not close the worker.
+            Debug.WriteLine("Desktop notification unavailable.");
+        }
+    }
+
     void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!loaded || closing || e.Source != "about:blank" || view.CoreWebView2.Source != "about:blank") return;
@@ -178,6 +217,8 @@ internal sealed class Window : Form
             var request = json.Deserialize<Dictionary<string, object>>(text);
             if (request["cmd"] as string == "frameTheme") {
                 FrameTheme(true.Equals(request["dark"]));
+            } else if (request["cmd"] as string == "taskNotice") {
+                TaskNotice(request);
             } else if (request["cmd"] as string == "browse") {
                 using (var folder = new FolderBrowserDialog()) {
                     folder.Description = "mOne · 选择本地项目 / Choose a project";

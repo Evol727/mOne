@@ -12,12 +12,11 @@ async function raceSetup(){
  const ready=state.models.map((p,i)=>p.ready?i:null).filter(i=>i!==null);
  const choices=state.cli?[null,...ready]:ready;
  if(!state.online||!modelMode()||choices.length<2){
-  const hint=!state.online?t("已锁定离线，可以体验临时项目中的双方案竞赛。","Offline only. Try the temporary comparison demo."):
+  const hint=!state.online?t("已锁定离线，重启后可恢复联网。","Offline until restart."):
    !modelMode()?t("请在运行方式中选择 OpenCode 或 Codex。","Choose OpenCode or Codex in Run mode."):
    t("请选择两个已配置的模型。安装了 Codex 时也可用 ChatGPT 登录作为其中一方。","Configure two models. Local Codex can also use ChatGPT for one side.");
-  drawer("lab",t("多模型竞赛","Compare models"),`<p class="hint">${hint}</p>
-    ${state.online&&(state.cli||state.opencode)?(!modelMode()?line("compass",t("运行方式","Run mode"),"","compass"):line("models",t("模型与 API","Models & API"),"","models")):""}
-    ${line("raceDemo",t("体验离线竞赛","Try offline comparison"),t("不调用模型，不消耗额度","No model calls or credits"),"race")}`);
+  openPage("raceSetup",t("多模型竞赛","Compare models"),`<p class="hint">${hint}</p>
+    ${state.online&&(state.cli||state.opencode)?(!modelMode()?line("compass",t("运行方式","Run mode"),"","compass"):line("models",t("模型与 API","Models & API"),"","models")):""}`);
   return;
  }
  if(!state.task){
@@ -31,7 +30,7 @@ async function raceSetup(){
   if(hit.nameOnly){draft="";render()}
  }
  const d=state.task;
- if(d.demo||d.blocked||!["Write","Results"].includes(d.page)){
+ if(d.blocked||!["Write","Results"].includes(d.page)){
   toast(t("请先回到可编辑的项目","Return to an editable project first"));return;
  }
  const first=choices.includes(state.selected)?state.selected:choices[0];
@@ -67,17 +66,16 @@ function raceModels(){
  return [$("#model0").value,$("#model1").value].map(x=>x==="login"?null:Number(x));
 }
 function raceConsent(r,d){
- const action=r.demo?t("开始离线竞赛","Start offline demo"):t("允许两份任务并开始","Approve both turns");
+ const action=t("允许两份任务并开始","Approve both turns");
  const models=r.cards.map((c,i)=>`<div class="config-side"><div class="row">${letter(i)}<b class="break">${esc(c.model)}</b></div>
- <div class="sub break">${t("副本 ","Copy ")}${esc(c.name)} · ${esc(r.demo?t("离线脚本","Offline script"):c.endpoint?c.wire+" · "+c.endpoint:t("OpenAI · 使用 ChatGPT 账号额度","OpenAI · ChatGPT allowance"))}</div></div>`).join("");
- const warning=r.demo?t("在临时项目中并行执行两段预设脚本，只检查源码文本。无需账号，不消耗额度。","Two scripted edits in a temporary project. Source text checks only. No model calls or credits."):
- t("两个模型将分别收到下方内容。每边 1 次任务，可能各自发出多次请求并单独计费。本机助手在 mOne 沙箱外管理工具，项目代码和命令输出可能发送给对应服务。","Both models receive the request below. One agent turn each may cause multiple billable requests. Each agent controls tools outside the mOne sandbox. Project code and command output may reach each provider.");
- modal(r.demo?t("双方案竞赛演示","Offline comparison"):t("允许两份任务联网？","Allow both turns online?"),
+ <div class="sub break">${t("副本 ","Copy ")}${esc(c.name)} · ${esc(c.endpoint?c.wire+" · "+c.endpoint:t("OpenAI · 使用 ChatGPT 账号额度","OpenAI · ChatGPT allowance"))}</div></div>`).join("");
+ const warning=t("两个模型将分别收到下方内容。每边 1 次任务，可能各自发出多次请求并单独计费。本机助手在 mOne 沙箱外管理工具，项目代码和命令输出可能发送给对应服务。","Both models receive the request below. One agent turn each may cause multiple billable requests. Each agent controls tools outside the mOne sandbox. Project code and command output may reach each provider.");
+ modal(t("允许两份任务联网？","Allow both turns online?"),
  `<dl><dt>${t("项目","Project")}</dt><dd>${esc(d.root)}</dd><dt>${t("共同起点","Start")}</dt><dd>${t("副本 ","Copy ")}${esc(d.copy)}${d.patch?t("，含当前待审查改动",", including pending changes"):""}</dd>
- ${r.demo?"":`<dt>Agent</dt><dd>${[...new Set(r.cards.map(c=>c.path))].map(esc).join("<br>")}</dd>`}
+ <dt>Agent</dt><dd>${[...new Set(r.cards.map(c=>c.path))].map(esc).join("<br>")}</dd>
  <dt>${t("共同检查","Check")}</dt><dd>${esc(r.check)}</dd></dl>
  <div class="config-grid">${models}</div><p class="hint warn">${warning}</p>
- <strong>${r.demo?t("共同需求","Shared task"):t("双方收到的内容","Request to both")}</strong><pre>${esc(r.request)}</pre>`,
+ <strong>${t("双方收到的内容","Request to both")}</strong><pre>${esc(r.request)}</pre>`,
  "raceStart",action,"raceExit");
  reviewGate("raceStart",action);
 }
@@ -92,8 +90,8 @@ function raceStats(patch){
  return `<div class="race-stats">${icon("file",15)}${files}${t(" 个文件",files===1?" file":" files")}<b>+${added}</b><b>−${removed}</b></div>`;
 }
 function cardHead(c,i,r){
- const via=r.demo?t("本地预设脚本","Local script"):c.endpoint||"OpenAI · ChatGPT";
- return `<div class="side-header">${letter(i)}<div class="side-model"><b class="ellipsis" title="${esc(c.model)}">${esc(r.demo?optionName(i):c.model)}</b><small class="ellipsis" title="${esc(via)}">${esc(via)}</small></div><span class="badge">${t("副本 ","Copy ")}${esc(c.name)}</span></div>`;
+ const via=c.endpoint||"OpenAI · ChatGPT";
+ return `<div class="side-header">${letter(i)}<div class="side-model"><b class="ellipsis" title="${esc(c.model)}">${esc(c.model)}</b><small class="ellipsis" title="${esc(via)}">${esc(via)}</small></div><span class="badge">${t("副本 ","Copy ")}${esc(c.name)}</span></div>`;
 }
 function verdict(row){
  const label=row.stopped?t("已停止","Stopped"):row.error?t("任务异常","Task error"):row.finding||t("未检查","Unchecked");
@@ -161,7 +159,7 @@ function renderRace(){
  const close=live?button("raceStop",t("全部停止","Stop both"),"stop","danger"):button("raceExit",t("返回原副本","Back to source"),"back","secondary");
  const start=t("起点 · 副本 ","Start · Copy ")+d.copy;
  const task=d.chat.pending?.prompt||"";
- const title=r.stage==="results"?t("结果对比","Compare results"):r.demo?t("双方案竞赛演示","Offline comparison"):t("多模型竞赛","Model comparison");
+ const title=r.stage==="results"?t("结果对比","Compare results"):t("多模型竞赛","Model comparison");
  let body="";
  if(r.stage==="preparing")body='<div class="setup-wait"><span class="spinner"></span><span id="setupText"></span></div>';
  if(r.stage==="failed")body=`<p class="hint warn">${esc(r.error)}</p>`;
@@ -180,10 +178,6 @@ async function raceAction(action,value){
  const revision=state.revision;
  if(!state.race){
   if(action==="raceSetup"){await raceSetup();return}
-  if(action==="raceDemo"){
-   raceTab="overview";
-   await update("raceDemo",{revision});clearDraft();return;
-  }
   if(action==="raceReview"){
    const prompt=$("#racePrompt").value.trim();
    if(!prompt){$("#racePrompt").focus();throw new Error(t("请输入共同需求","Enter a shared task"))}
@@ -218,7 +212,7 @@ async function raceAction(action,value){
  }
  if(action==="raceExit"){
   const r=state.race;
-  if(!r.demo&&(r.stage==="failed"||r.rows?.every(x=>!x.selectable)))draft=state.task.chat.pending?.prompt||"";
+  if(r.stage==="failed"||r.rows?.every(x=>!x.selectable))draft=state.task.chat.pending?.prompt||"";
   await update(action,{revision});return;
  }
  if(action==="racePick"){

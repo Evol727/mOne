@@ -141,4 +141,4 @@ mOne 直接启动程序，不经过 shell。当前目录为临时工作副本。
 & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /reference:System.Web.Extensions.dll /out:DiffReview.exe .\docs\agents\DiffReview.cs
 ```
 
-安装后，打开带待审查改动的项目，在「参与成员」中勾选 `DiffReview`，点「仅审查」，核对后运行。锁定离线时禁止启动外部程序，内置「设置 → 实验室 → 团队协作演示」仍可使用。
+安装后，打开带待审查改动的项目，在「参与成员」中勾选 `DiffReview`，点「仅审查」，核对后运行。锁定离线时禁止启动外部程序。
